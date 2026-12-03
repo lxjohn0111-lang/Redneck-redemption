@@ -7,7 +7,7 @@ import { prep, xform, paint, ellipsoid, torus, sphere, box } from '../gfx/geo.js
 import { toonGradient, globalUniforms } from '../gfx/materials.js';
 import { GLSL_NOISE } from '../world/terrain.js';
 
-export const PAT = { NONE: 0, PLAID: 1, DENIM: 2, FUR: 3, CAMO: 4, FEATHER: 5, SKIN: 6, WOOD: 7, KNIT: 8, METAL: 9 };
+export const PAT = { NONE: 0, PLAID: 1, DENIM: 2, FUR: 3, CAMO: 4, FEATHER: 5, SKIN: 6, WOOD: 7, KNIT: 8, METAL: 9, STRIPE_Z: 10, STRIPE_X: 11, PLANK: 12, SHINGLE: 13 };
 
 export class RigBuilder {
   constructor(defaultPat = PAT.NONE) {
@@ -194,6 +194,20 @@ export function characterMaterial(opts = {}) {
           } else if (id == 9.0) { // brushed metal
             float n = bbNoise(vec2(p.z * 400.0, p.x * 30.0 + p.y * 30.0));
             diffuseColor.rgb *= 0.93 + 0.12 * n;
+          } else if (id == 10.0) { // candy stripes along z (wagon paint)
+            float st = step(0.5, fract(p.z * 1.15 + 0.25));
+            diffuseColor.rgb = mix(vec3(0.93, 0.88, 0.76), vec3(0.72, 0.09, 0.08), st);
+          } else if (id == 11.0) { // candy stripes along x (awning)
+            float st = step(0.5, fract(p.x * 2.6));
+            diffuseColor.rgb = mix(vec3(0.95, 0.92, 0.84), vec3(0.78, 0.12, 0.1), st);
+          } else if (id == 12.0) { // planks
+            float pl = smoothstep(0.0, 0.06, abs(fract(p.y * 5.0) - 0.5) - 0.44);
+            float g = bbNoise(vec2(p.x * 40.0 + p.z * 40.0, p.y * 5.0));
+            diffuseColor.rgb *= (0.9 + 0.15 * g) * (1.0 - pl * 0.45);
+          } else if (id == 13.0) { // shingles
+            float row = fract(p.y * 9.0 + p.x * 0.0);
+            float col2 = fract((p.z + p.x) * 4.0 + step(0.5, fract(p.y * 4.5)) * 0.5);
+            diffuseColor.rgb *= 0.82 + 0.18 * smoothstep(0.0, 0.7, row) - step(0.93, col2) * 0.15;
           } else if (id == 8.0) { // knit
             float k = abs(sin(p.x * 160.0 + p.y * 40.0)) * abs(sin(p.y * 120.0));
             diffuseColor.rgb *= 0.88 + 0.16 * k;
