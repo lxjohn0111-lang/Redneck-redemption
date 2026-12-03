@@ -154,13 +154,15 @@ export function characterMaterial(opts = {}) {
     shader.uniforms.uRimColor = globalUniforms.uRimColor;
     shader.uniforms.uRimStrength = { value: rimStrength };
     shader.uniforms.uGlow = { value: opts.glow ? 1 : 0 };
+    shader.uniforms.uSense = globalUniforms.uSense;
+    shader.uniforms.uSenseOn = { value: opts.sense ? 1 : 0 };
     m.userData.shader = shader;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aPat;\nvarying vec4 vPat;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPat = aPat;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vPat; uniform vec3 uRimColor; uniform float uRimStrength; uniform float uTime; uniform float uGlow;
+        varying vec4 vPat; uniform vec3 uRimColor; uniform float uRimStrength; uniform float uTime; uniform float uGlow; uniform float uSense; uniform float uSenseOn;
         ${GLSL_NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
@@ -219,10 +221,11 @@ export function characterMaterial(opts = {}) {
           float rimF = 1.0 - clamp(dot(normal, vd), 0.0, 1.0);
           outgoingLight += uRimColor * pow(rimF, 2.6) * uRimStrength * (0.35 + 0.65 * diffuseColor.rgb);
           outgoingLight += vec3(1.0, 0.78, 0.25) * uGlow * (0.25 + 0.35 * pow(rimF, 2.0)) * (0.8 + 0.2 * sin(uTime * 4.0));
+          outgoingLight = mix(outgoingLight, vec3(1.0, 0.55, 0.16) * (0.55 + 1.6 * pow(rimF, 1.5)), uSense * uSenseOn * 0.72);
         }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'char_' + (opts.glow ? 'glow' : 'n') + rimStrength;
+  m.customProgramCacheKey = () => 'char_' + (opts.glow ? 'glow' : 'n') + (opts.sense ? 's' : '') + rimStrength;
   return m;
 }
 

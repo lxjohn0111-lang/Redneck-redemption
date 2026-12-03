@@ -108,9 +108,9 @@ export function buildRifle(mat, { scoped = false, sniper = false } = {}) {
   return finish(group, { bolt }, {
     muzzle: V(0, 0.018, sniper ? -0.69 : -0.65), eject: V(0.025, 0.03, -0.02),
     sightY: scoped ? 0.062 : 0.032, adsZ: scoped ? -0.12 : -0.2,
-    hip: V(0.14, -0.15, -0.3),
-    rh: { p: V(0.0, -0.045, 0.1), r: [0.95, 0, 0], kind: 'grip' },
-    lh: { p: V(-0.01, -0.03, -0.3), r: [0.15, 0, 0.4], kind: 'support' },
+    hip: V(0.12, -0.135, -0.4),
+    rh: { p: V(0.034, -0.048, 0.165), r: [-0.3, 0, -Math.PI / 2], kind: 'grip' },
+    lh: { p: V(-0.042, -0.055, -0.27), r: [0.12, -0.9, Math.PI], kind: 'support' },
   });
 }
 
@@ -151,9 +151,9 @@ export function buildRevolver(mat) {
   group.add(hammer);
   return finish(group, { cyl: cylG, hammer }, {
     muzzle: V(0, 0.022, -0.18), eject: V(0.0, 0.014, -0.02),
-    sightY: 0.034, adsZ: -0.28, hip: V(0.12, -0.12, -0.34),
-    rh: { p: V(0.0, -0.035, 0.06), r: [1.15, 0, 0], kind: 'grip' },
-    lh: { p: V(-0.03, -0.06, 0.05), r: [1.0, 0.5, 0.9], kind: 'support' },
+    sightY: 0.034, adsZ: -0.3, hip: V(0.11, -0.12, -0.38),
+    rh: { p: V(0.03, -0.04, 0.125), r: [-0.55, 0, -Math.PI / 2], kind: 'grip' },
+    lh: { p: V(-0.035, -0.085, 0.1), r: [0.35, -1.15, Math.PI], kind: 'support' },
   });
 }
 
@@ -201,9 +201,9 @@ export function buildShotgun(mat) {
   group.add(shells);
   return finish(group, { barrels, hammers, shells }, {
     muzzle: V(0, 0.014, -0.58), eject: V(0, 0.02, -0.08),
-    sightY: 0.033, adsZ: -0.2, hip: V(0.14, -0.15, -0.3),
-    rh: { p: V(0.0, -0.045, 0.1), r: [0.95, 0, 0], kind: 'grip' },
-    lh: { p: V(-0.01, -0.03, -0.24), r: [0.15, 0, 0.4], kind: 'support' },
+    sightY: 0.033, adsZ: -0.2, hip: V(0.12, -0.135, -0.4),
+    rh: { p: V(0.034, -0.048, 0.165), r: [-0.3, 0, -Math.PI / 2], kind: 'grip' },
+    lh: { p: V(-0.042, -0.05, -0.17), r: [0.12, -0.9, Math.PI], kind: 'support' },
   });
 }
 
@@ -236,9 +236,9 @@ export function buildLever(mat) {
   group.add(hammer);
   return finish(group, { lever, hammer }, {
     muzzle: V(0, 0.018, -0.58), eject: V(0, 0.035, -0.03),
-    sightY: 0.032, adsZ: -0.2, hip: V(0.14, -0.15, -0.3),
-    rh: { p: V(0.0, -0.045, 0.1), r: [0.95, 0, 0], kind: 'grip' },
-    lh: { p: V(-0.01, -0.03, -0.2), r: [0.15, 0, 0.4], kind: 'support' },
+    sightY: 0.032, adsZ: -0.2, hip: V(0.12, -0.135, -0.4),
+    rh: { p: V(0.034, -0.05, 0.2), r: [-0.3, 0, -Math.PI / 2], kind: 'grip' },
+    lh: { p: V(-0.042, -0.052, -0.15), r: [0.12, -0.9, Math.PI], kind: 'support' },
   });
 }
 
@@ -292,9 +292,9 @@ export function buildLMG(mat) {
   group.add(belt);
   return finish(group, { belt }, {
     muzzle: V(0, 0.02, -0.67), eject: V(0.03, 0.02, -0.04),
-    sightY: 0.095, adsZ: -0.16, hip: V(0.14, -0.17, -0.32),
-    rh: { p: V(0.0, -0.05, 0.13), r: [1.0, 0, 0], kind: 'grip' },
-    lh: { p: V(-0.0, -0.065, -0.24), r: [1.2, 0, 0.0], kind: 'grip' },
+    sightY: 0.095, adsZ: -0.2, hip: V(0.13, -0.16, -0.42),
+    rh: { p: V(0.034, -0.06, 0.2), r: [-0.45, 0, -Math.PI / 2], kind: 'grip' },
+    lh: { p: V(-0.034, -0.065, -0.17), r: [-0.2, 0, Math.PI / 2], kind: 'grip' },
   });
 }
 
@@ -346,9 +346,9 @@ export function buildBow(mat) {
   const tipTop = V(0, 0.16 + 0.46, -0.03), tipBot = V(0, -0.16 - 0.46, -0.03);
   return finish(group, { limbs, strings, arrow, tipTop, tipBot }, {
     muzzle: V(-0.012, 0.05, -0.65), eject: V(0, 0, 0),
-    sightY: 0.05, adsZ: -0.42, hip: V(0.02, -0.08, -0.42),
-    lh: { p: V(0.005, -0.01, 0.03), r: [0.0, 0, Math.PI / 2], kind: 'grip' },
-    rh: { p: V(-0.012, 0.05, 0.1), r: [0.0, 0.3, -Math.PI / 2], kind: 'pinch' },
+    sightY: 0.05, adsZ: -0.5, hip: V(0.03, -0.07, -0.5),
+    lh: { p: V(-0.032, -0.0, 0.065), r: [0.0, 0, Math.PI / 2], kind: 'grip' },
+    rh: { p: V(-0.012, 0.05, 0.125), r: [0.0, 0, -Math.PI / 2], kind: 'pinch' },
     bow: true,
   });
 }
