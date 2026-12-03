@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas><script type="module">
+import * as THREE from 'three';
+import { Renderer } from '../src/gfx/renderer.js';
+import { buildAnimalModel, Animator } from '../src/models/animals.js';
+import { globalUniforms } from '../src/gfx/materials.js';
+const q = new URLSearchParams(location.search);
+const R = new Renderer(document.getElementById('c'), 'high'); R.resize();
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fd0f0);
+const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x7a9548, 1.35); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d8, 2.9); sun.position.set(5, 8, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera, {left:-10,right:10,top:10,bottom:-10}); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: 0x6aa834 }));
+ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+const keys = (q.get('k') || 'rabbit,turkey,duck,fox,doe,buck,wolf,boar,bear,moose').split(',');
+const state = q.get('s') || 'idle';
+const speed = parseFloat(q.get('v') || '0');
+const list = [];
+let x = 0;
+for (const k of keys) {
+  const m = buildAnimalModel(k);
+  const g = new THREE.Group(); g.add(m.mesh);
+  const w = Math.max(0.5, (m.dims.rx || 0.2) * 2.6) + 0.5;
+  x += w/2; g.position.x = x; x += w/2;
+  g.rotation.y = parseFloat(q.get('ry') || '0.6');
+  scene.add(g);
+  list.push({ m, a: new Animator(m), g });
+}
+const cx = x/2;
+for (const l of list) l.g.position.x -= cx;
+const cam = new THREE.PerspectiveCamera(parseFloat(q.get('fov')||'35'), innerWidth/innerHeight, 0.05, 200);
+cam.position.set(parseFloat(q.get('cx')||'0'), parseFloat(q.get('cy')||'1.6'), parseFloat(q.get('cz')||'9'));
+cam.lookAt(parseFloat(q.get('lx')||'0'), parseFloat(q.get('ly')||'0.6'), 0);
+for (let i = 0; i < 40; i++) {
+  globalUniforms.uTime.value += 1/60;
+  for (const l of list) l.a.update(1/60, { speed, state, lookYaw: 0.3 });
+}
+R.render(scene, cam, null, null, 0);
+window.__ready = true;
+</script></body></html>
