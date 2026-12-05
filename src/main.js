@@ -83,6 +83,7 @@ class Game {
     const S = this.progress.d.settings;
     const params = new URLSearchParams(location.search);
     this.input = new Input(document.getElementById('game'));
+    if (this.input.isTouch) document.body.classList.add('touch');
     let q = params.get('q') || S.quality;
     if (q === 'auto') q = this.input.isTouch ? 'low' : 'medium';
     this.quality = q;
@@ -171,7 +172,8 @@ class Game {
     };
     canvas.addEventListener('click', start);
     this.hud.cta.addEventListener('click', start);
-    if (I.isTouch) canvas.addEventListener('touchstart', () => { if (!I.locked && this.state === 'play') start(); }, { passive: true });
+    // on touch, a tap anywhere (the control overlay covers the canvas) starts the hunt
+    if (I.isTouch) window.addEventListener('touchstart', () => { if (!I.locked && this.state === 'play') start(); }, { passive: true, capture: true });
     I.onLockChange = (locked) => {
       if (locked) {
         this.hud.setCTA(false);

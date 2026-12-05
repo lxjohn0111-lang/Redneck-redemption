@@ -198,6 +198,8 @@ export class WeaponSystem {
       this.drawT = 0;
       this.lower = 1;
       this.bowDraw = 0;
+      this.cycling = false;
+      this.cycleT = 0;
       this._resetParts();
       this.game.hud && this.game.hud.weaponChanged(this);
       return;
@@ -589,7 +591,7 @@ export class WeaponSystem {
     const prev = this.cycleT;
     this.cycleT += dt;
     const f = this.cycleT / dur;
-    if (W.type === 'bolt') {
+    if (W.type === 'bolt' && p.bolt) {
       const up = kf(f, [[0, 0], [0.18, 1], [0.78, 1], [0.95, 0]]);
       const back = kf(f, [[0.18, 0], [0.4, 1], [0.55, 1], [0.78, 0]]);
       p.bolt.rotation.z = up * 1.15;
@@ -597,13 +599,13 @@ export class WeaponSystem {
       if (prev / dur < 0.18 && f >= 0.18) audio.boltUp();
       if (prev / dur < 0.4 && f >= 0.4) { audio.boltBack(); if (this.ammo[this.current] >= 0) this._ejectShell(); }
       if (prev / dur < 0.7 && f >= 0.7) audio.boltFwd();
-    } else if (W.type === 'lever') {
+    } else if (W.type === 'lever' && p.lever) {
       const l = kf(f, [[0, 0], [0.4, 1], [0.55, 1], [0.95, 0]]);
       p.lever.rotation.x = l * 0.95;
       p.hammer.rotation.x = -Math.min(1, l * 2) * 0.6;
       if (prev / dur < 0.05 && f >= 0.05) audio.leverAction();
       if (prev / dur < 0.4 && f >= 0.4) this._ejectShell();
-    } else if (W.type === 'revolver') {
+    } else if (W.type === 'revolver' && p.cyl) {
       const h = kf(f, [[0, 0], [0.5, 1], [1, 0]]);
       p.hammer.rotation.x = h * 0.5;
       p.cyl.rotation.z = m.rest.cyl.r.z + (Math.PI / 3) * smoothstep(0.2, 0.9, f) + (this.cylRot || 0);
