@@ -14,11 +14,15 @@ function zcyl(B, r0, r1, len, z, y = 0, x = 0, color = BLUED, seg = 12, pat = PA
 }
 
 function ironSights(B, frontZ, rearZ, y) {
-  B.add(box(0.004, 0.014, 0.008), BLUED_D, { pos: [0, y + 0.007, frontZ], pat: PAT.METAL });
-  B.add(box(0.012, 0.006, 0.014, 0.002), BLUED_D, { pos: [0, y + 0.001, frontZ], pat: PAT.METAL });
-  B.add(sphere(0.0028, 6, 4), 0xfff2a0, { pos: [0, y + 0.014, frontZ], pat: PAT.NONE });
-  for (const s of [-1, 1]) B.add(box(0.005, 0.012, 0.006), BLUED_D, { pos: [s * 0.006, y + 0.006, rearZ], pat: PAT.METAL });
-  B.add(box(0.02, 0.004, 0.008), BLUED_D, { pos: [0, y, rearZ], pat: PAT.METAL });
+  // chunky, readable sights: hooded front post with a bright bead, U-notch rear leaf
+  B.add(box(0.012, 0.008, 0.016, 0.002), BLUED_D, { pos: [0, y + 0.002, frontZ], pat: PAT.METAL });
+  B.add(box(0.004, 0.022, 0.006), BLUED_D, { pos: [0, y + 0.013, frontZ], pat: PAT.METAL });
+  B.add(sphere(0.0042, 8, 6), 0xffd23a, { pos: [0, y + 0.025, frontZ], pat: PAT.NONE });
+  B.add(box(0.03, 0.006, 0.012, 0.002), BLUED_D, { pos: [0, y + 0.003, rearZ], pat: PAT.METAL });
+  for (const s of [-1, 1]) {
+    B.add(box(0.009, 0.02, 0.005, 0.0015), BLUED_D, { pos: [s * 0.0095, y + 0.014, rearZ], pat: PAT.METAL });
+    B.add(sphere(0.0018, 6, 4), 0xf4f0e6, { pos: [s * 0.0062, y + 0.021, rearZ - 0.003], pat: PAT.NONE });
+  }
 }
 
 function scope(B, z0, z1, y, big = false) {
@@ -65,7 +69,7 @@ function finish(group, parts, cfg) {
   eject.position.copy(cfg.eject || V(0.02, 0.02, -0.02));
   group.add(eject);
   group.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
-  return { group, parts, muzzle, eject, ...cfg };
+  return { group, parts, ...cfg, muzzle, eject };
 }
 
 // ------------------------------------------------------------------ guns
@@ -101,13 +105,13 @@ export function buildRifle(mat, { scoped = false, sniper = false } = {}) {
   bolt.position.set(0, 0.016, 0.02);
   const BB = new PatBuilder(PAT.METAL);
   zcyl(BB, 0.0085, 0.0085, 0.08, 0.0, 0, 0, 0x9aa3b0, 12);
-  BB.add(cyl(0.0038, 0.0038, 0.04, 8), 0x9aa3b0, { pos: [0.022, 0, 0.032], rot: [0, 0, Math.PI / 2] });
-  BB.add(sphere(0.0095, 10, 8), BLUED_D, { pos: [0.044, -0.004, 0.032] });
+  BB.add(cyl(0.0036, 0.0036, 0.036, 8), 0x9aa3b0, { pos: [0.0225, -0.016, 0.032], rot: [0, 0, -2.17] });
+  BB.add(sphere(0.0085, 10, 8), BLUED_D, { pos: [0.0405, -0.0278, 0.032] });
   bolt.add(BB.mesh(mat));
   group.add(bolt);
   return finish(group, { bolt }, {
     muzzle: V(0, 0.018, sniper ? -0.69 : -0.65), eject: V(0.025, 0.03, -0.02),
-    sightY: scoped ? 0.062 : 0.032, adsZ: scoped ? -0.12 : -0.2,
+    sightY: scoped ? 0.062 : 0.051, adsZ: scoped ? -0.12 : -0.34,
     hip: V(0.12, -0.135, -0.4),
     rh: { p: V(0.034, -0.048, 0.165), r: [-0.3, 0, -Math.PI / 2], kind: 'grip' },
     lh: { p: V(-0.042, -0.055, -0.27), r: [0.12, -0.9, Math.PI], kind: 'support' },
@@ -201,7 +205,7 @@ export function buildShotgun(mat) {
   group.add(shells);
   return finish(group, { barrels, hammers, shells }, {
     muzzle: V(0, 0.014, -0.58), eject: V(0, 0.02, -0.08),
-    sightY: 0.033, adsZ: -0.2, hip: V(0.12, -0.135, -0.4),
+    sightY: 0.037, adsZ: -0.3, hip: V(0.12, -0.135, -0.4),
     rh: { p: V(0.034, -0.048, 0.165), r: [-0.3, 0, -Math.PI / 2], kind: 'grip' },
     lh: { p: V(-0.042, -0.05, -0.17), r: [0.12, -0.9, Math.PI], kind: 'support' },
   });
@@ -236,7 +240,7 @@ export function buildLever(mat) {
   group.add(hammer);
   return finish(group, { lever, hammer }, {
     muzzle: V(0, 0.018, -0.58), eject: V(0, 0.035, -0.03),
-    sightY: 0.032, adsZ: -0.2, hip: V(0.12, -0.135, -0.4),
+    sightY: 0.051, adsZ: -0.31, hip: V(0.12, -0.135, -0.4),
     rh: { p: V(0.034, -0.05, 0.2), r: [-0.3, 0, -Math.PI / 2], kind: 'grip' },
     lh: { p: V(-0.042, -0.052, -0.15), r: [0.12, -0.9, Math.PI], kind: 'support' },
   });
@@ -292,7 +296,7 @@ export function buildLMG(mat) {
   group.add(belt);
   return finish(group, { belt }, {
     muzzle: V(0, 0.02, -0.67), eject: V(0.03, 0.02, -0.04),
-    sightY: 0.095, adsZ: -0.2, hip: V(0.13, -0.16, -0.42),
+    sightY: 0.095, adsZ: -0.28, hip: V(0.13, -0.16, -0.42),
     rh: { p: V(0.034, -0.06, 0.2), r: [-0.45, 0, -Math.PI / 2], kind: 'grip' },
     lh: { p: V(-0.034, -0.065, -0.17), r: [-0.2, 0, Math.PI / 2], kind: 'grip' },
   });

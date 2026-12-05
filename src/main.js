@@ -175,7 +175,8 @@ class Game {
     I.onLockChange = (locked) => {
       if (locked) {
         this.hud.setCTA(false);
-        if (this.state === 'paused' || this.state === 'menu') { this.menus.hide(); this.state = 'play'; }
+        // a menu was opened while the lock request was still in flight: keep the menu, release the mouse
+        if (this.state === 'paused' || this.state === 'menu' || this.state === 'dead') { this.expectUnlock = true; I.unlock(); return; }
         if (this.state === 'play') {
           SDK.gameplayStart();
           if (!this.started) { this.started = true; this._firstStart(); }

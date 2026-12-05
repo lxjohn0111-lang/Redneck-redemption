@@ -136,8 +136,8 @@ button { font-family: var(--title); cursor: pointer; }
 .feed.out { opacity: 0; transform: translateX(-20px); transition: all 0.5s; }
 @keyframes feedin { from { opacity: 0; transform: translateX(-30px); } }
 
-#banner { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); text-align: center; pointer-events: none; }
-#banner .b { font-family: var(--title); font-size: clamp(34px, 6vw, 70px); color: var(--gold); line-height: 1; animation: bannerin 0.5s cubic-bezier(.2,1.6,.4,1); white-space: nowrap; }
+#banner { position: absolute; left: 50%; top: max(24%, 200px); transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 5; }
+#banner .b { font-family: var(--title); font-size: clamp(30px, 5vw, 66px); color: var(--gold); line-height: 1; animation: bannerin 0.5s cubic-bezier(.2,1.6,.4,1); white-space: nowrap; }
 #banner .s { font-size: clamp(15px, 2vw, 22px); margin-top: 8px; font-weight: 900; text-shadow: 0 2px 0 rgba(0,0,0,0.6); }
 #banner.combo .b { color: #ff7a3a; font-size: clamp(30px, 5vw, 58px); }
 #banner.level .b { color: #7ae0ff; }
