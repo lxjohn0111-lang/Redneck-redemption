@@ -350,9 +350,9 @@ export function buildBow(mat) {
   const tipTop = V(0, 0.16 + 0.46, -0.03), tipBot = V(0, -0.16 - 0.46, -0.03);
   return finish(group, { limbs, strings, arrow, tipTop, tipBot }, {
     muzzle: V(-0.012, 0.05, -0.65), eject: V(0, 0, 0),
-    sightY: 0.05, adsZ: -0.5, hip: V(0.03, -0.07, -0.5),
+    sightY: 0.118, adsX: 0.036, adsZ: -0.5, hip: V(0.03, -0.07, -0.5),
     lh: { p: V(-0.032, -0.0, 0.065), r: [0.0, 0, Math.PI / 2], kind: 'grip' },
-    rh: { p: V(-0.012, 0.05, 0.125), r: [0.0, 0, -Math.PI / 2], kind: 'pinch' },
+    rh: { p: V(0.012, 0.0, 0.085), r: [0.75, 0, -Math.PI / 2], kind: 'pinch' },
     bow: true,
   });
 }

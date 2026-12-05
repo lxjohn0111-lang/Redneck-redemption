@@ -16,7 +16,14 @@ const DEG = Math.PI / 180;
 
 class Spring {
   constructor(k = 160, c = 18) { this.x = 0; this.v = 0; this.k = k; this.c = c; }
-  update(dt) { this.v += (-this.k * this.x - this.c * this.v) * dt; this.x += this.v * dt; return this.x; }
+  // fixed sub-steps keep the stiff spring stable through long frames (tab hitches, slow GPUs)
+  update(dt) {
+    const n = Math.min(24, Math.ceil(dt / (1 / 120)));
+    const h = dt / Math.max(1, n);
+    for (let i = 0; i < n; i++) { this.v += (-this.k * this.x - this.c * this.v) * h; this.x += this.v * h; }
+    if (!Number.isFinite(this.x) || Math.abs(this.x) > 2) { this.x = 0; this.v = 0; }
+    return this.x;
+  }
   kick(v) { this.v += v; }
 }
 
@@ -502,8 +509,9 @@ export class WeaponSystem {
     const flex = this.bowDraw;
     p.limbs[0].rotation.x = -flex * 0.22;
     p.limbs[1].rotation.x = flex * 0.22;
-    const nockZ = 0.0 + flex * 0.42;
-    p.arrow.position.z = m.rest.arrow.p.z + flex * 0.4;
+    const DRAW = 0.27; // draw length in viewmodel space (hand stops short of the camera)
+    const nockZ = 0.0 + flex * (DRAW + 0.015);
+    p.arrow.position.z = m.rest.arrow.p.z + flex * DRAW;
     const nock = V3(-0.012, 0.05, nockZ + 0.02);
     const tips = [p.tipTop.clone(), p.tipBot.clone()];
     // rotate tips with limb flex (approx around limb pivots)
@@ -518,7 +526,7 @@ export class WeaponSystem {
       s.quaternion.setFromUnitVectors(V3(0, 1, 0), _v);
     }
     // right hand follows the string
-    m.handR.position.set(m.rh.p.x, m.rh.p.y, m.rh.p.z + flex * 0.4);
+    m.handR.position.set(m.rh.p.x + flex * 0.006, m.rh.p.y, m.rh.p.z + flex * DRAW);
   }
 
   _releaseArrow(W) {
@@ -727,7 +735,7 @@ export class WeaponSystem {
     const rz = this.recZ.update(dt), rx = this.recX.update(dt), ry = this.recY.update(dt);
 
     const hip = m.hip;
-    const adsP = _v.set(0, -m.sightY, m.adsZ);
+    const adsP = _v.set(m.adsX || 0, -m.sightY, m.adsZ);
     const pos = _v2.copy(hip).lerp(adsP, ads);
     let rotX = 0, rotY = 0.035 * (1 - ads), rotZ = 0;
     // idle breathing
@@ -783,7 +791,10 @@ export class WeaponSystem {
     // bow: canted when hip firing
     if (W.type === 'bow') {
       rotZ += -0.15 * (1 - ads);
-      pos.z += this.bowDraw * 0.02;
+      const bd = smoothstep(0, 1, this.bowDraw);
+      pos.z -= bd * 0.09; // bow arm extends while drawing
+      // drawn: arrow sits low-right, parallel to the view so it points at the crosshair without hiding it
+      pos.x += bd * 0.03 * (1 - ads); pos.y -= bd * 0.045 * (1 - ads);
     }
     // recoil
     pos.z += rz * 0.04;
