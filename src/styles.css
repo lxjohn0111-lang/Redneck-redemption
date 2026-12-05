@@ -300,3 +300,6 @@ body.touch #feed > :nth-child(n+3) { display: none; }
   body.touch #banner .s { font-size: 13px; }
   body.touch #feed { top: 150px; }
 }
+
+/* free-look fallback: hide the cursor while hunting (the HUD crosshair is the aim point) */
+body.freelook.looking #game { cursor: none; }

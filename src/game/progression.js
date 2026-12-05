@@ -40,6 +40,7 @@ export class Progress {
     try {
       let raw = SDK.getItem(SAVE_KEY);
       if (raw && typeof raw.then === 'function') raw = await raw;
+      if (!raw && window.__hotSave) raw = JSON.stringify(window.__hotSave);
       if (raw) {
         const d = JSON.parse(raw);
         if (d && d.v === 1) {

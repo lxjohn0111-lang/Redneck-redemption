@@ -15,6 +15,11 @@ export class Input {
     this.virtPressed = new Set();
     this.touchLook = { dx: 0, dy: 0 };
     this.aimToggle = false;
+    // free-look fallback for embeds that refuse pointer lock (sandboxed iframes):
+    // the cursor is hidden, raw mouse motion turns the view and resting at an edge keeps turning
+    this.freeLook = false;
+    this.everLocked = false;
+    this.cursorX = 0.5;
 
     const block = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyF', 'ControlLeft']);
     window.addEventListener('keydown', (e) => {
@@ -25,6 +30,7 @@ export class Input {
     window.addEventListener('keyup', (e) => { this.down.delete(e.code); });
     window.addEventListener('blur', () => { this.down.clear(); this.mouse.left = this.mouse.right = false; });
     document.addEventListener('mousemove', (e) => {
+      this.cursorX = e.clientX / Math.max(1, innerWidth);
       if (!this.locked) return;
       this.mouse.dx += e.movementX || 0;
       this.mouse.dy += e.movementY || 0;
@@ -40,23 +46,39 @@ export class Input {
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => { if (this.locked) this.mouse.wheel += Math.sign(e.deltaY); }, { passive: true });
+    document.addEventListener('mouseleave', () => { this.cursorX = 0.5; });
     document.addEventListener('pointerlockchange', () => {
+      if (this.freeLook) return;
       this.locked = document.pointerLockElement === canvas;
+      if (this.locked) this.everLocked = true;
       if (!this.locked) { this.mouse.left = this.mouse.right = false; }
       if (this.onLockChange) this.onLockChange(this.locked);
     });
-    document.addEventListener('pointerlockerror', () => { this.lockError = true; });
+    document.addEventListener('pointerlockerror', () => {
+      this.lockError = true;
+      // a first-ever request failing means the host blocks pointer lock: switch to free-look for good
+      if (!this.everLocked && !this.freeLook && !this.isTouch) {
+        this.freeLook = true;
+        document.body.classList.add('freelook');
+        this.lock();
+      }
+    });
     if (this.isTouch) this._buildTouch();
   }
 
   lock() {
+    if (this.freeLook) { this.locked = true; document.body.classList.add('looking'); if (this.onLockChange) this.onLockChange(true); return; }
     if (this.isTouch) { this.locked = true; if (this.onLockChange) this.onLockChange(true); return; }
     try {
       const p = this.canvas.requestPointerLock({ unadjustedMovement: false });
-      if (p && p.catch) p.catch(() => { try { this.canvas.requestPointerLock(); } catch (e) { /* ignore */ } });
+      if (p && p.catch) p.catch(() => {
+        if (this.freeLook) return;
+        try { const q = this.canvas.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (e) { /* ignore */ }
+      });
     } catch (e) { /* ignore */ }
   }
   unlock() {
+    if (this.freeLook) { this.locked = false; this.mouse.left = this.mouse.right = false; document.body.classList.remove('looking'); if (this.onLockChange) this.onLockChange(false); return; }
     if (this.isTouch) { this.locked = false; if (this.onLockChange) this.onLockChange(false); return; }
     if (document.pointerLockElement) document.exitPointerLock();
   }
@@ -82,6 +104,11 @@ export class Input {
 
   lookDelta() {
     const d = { x: this.mouse.dx + this.touchLook.dx, y: this.mouse.dy + this.touchLook.dy };
+    if (this.freeLook && this.locked) {
+      const x = this.cursorX, E = 0.07;
+      if (x < E) d.x -= ((E - x) / E) * 16;
+      else if (x > 1 - E) d.x += ((x - (1 - E)) / E) * 16;
+    }
     return d;
   }
 

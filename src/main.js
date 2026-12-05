@@ -189,12 +189,14 @@ class Game {
       this.expectUnlock = false;
     };
     document.addEventListener('pointerlockerror', () => {
-      if (this.state === 'play') this.hud.setCTA(true, 'Click to continue');
+      if (this.state === 'play' && !I.locked) this.hud.setCTA(true, 'Click to continue');
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'play' && this.started) { this.expectUnlock = true; I.unlock(); this.pause(); }
     });
     window.addEventListener('keydown', (e) => {
+      // free-look has no browser lock to release, so Esc pauses directly
+      if (e.code === 'Escape' && I.freeLook && I.locked && this.state === 'play') { this.expectUnlock = true; I.unlock(); this.pause(); return; }
       if (e.code === 'Escape' && this.menus.isOpen) {
         if (this.state === 'menu') this.closeMenu();
         else if (this.state === 'paused' && this.menus.open !== 'pause') this.menus.show('pause');
@@ -228,7 +230,7 @@ class Game {
     this.menus.hide();
     this.state = 'play';
     this.input.lock();
-    if (!this.input.isTouch) this.hud.setCTA(true, 'Click to continue');
+    if (!this.input.isTouch && !this.input.locked) this.hud.setCTA(true, 'Click to continue');
   }
 
   openMenu(name, arg) {
@@ -731,9 +733,16 @@ const NULL_INPUT = {
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 
-const game = new Game();
-game.boot().catch((e) => {
-  console.error(e);
-  const t = document.querySelector('#loading .tip');
-  if (t) t.textContent = 'Oops! Something went wrong loading the woods: ' + (e && e.message);
-});
+// When hosted as a hot-reloadable page, carry the save across republishes.
+const hot = window.claude && window.claude.hot;
+const start = (data) => {
+  if (data && data.save) window.__hotSave = data.save;
+  const game = new Game();
+  try { if (hot && hot.snapshot) hot.snapshot(() => ({ save: game.progress ? game.progress.d : null })); } catch (e) { /* ignore */ }
+  game.boot().catch((e) => {
+    console.error(e);
+    const t = document.querySelector('#loading .tip');
+    if (t) t.textContent = 'Oops! Something went wrong loading the woods: ' + (e && e.message);
+  });
+};
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
