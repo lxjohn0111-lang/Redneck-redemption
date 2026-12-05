@@ -1,0 +1,98 @@
+# Backwoods Bounty
+
+A bright, low-poly, first-person hunting game for the browser, built for **CrazyGames** with the CrazyGames SDK v3 integrated.
+
+You hunt googly-eyed critters across a stylized valley, sell their pelts to Uncle Dewey at his Jerky Wagon, and track down six legendary animals. The game drops you straight into play after loading. Menus only appear when you pause, die, or talk to Dewey.
+
+> The title is a single constant: `GAME_TITLE` in `src/game/data.js` (also change the `<title>` in `index.html`).
+
+## Features
+
+- **FPS feel.** Seven weapons with procedural viewmodels, hands and animations:
+  - bolt rifle, revolver, break-action shotgun, recurve bow, lever-action, scoped sniper and a belt-fed LMG
+  - aim-down-sights, recoil, bolt/lever cycling, per-weapon reloads, shell ejection, muzzle flash and smoke
+- **Hunting.**
+  - Ten species: rabbit, turkey, duck, doe, buck, fox, boar, wolf, grizzly and moose.
+  - Animals react to sight, sound, wind, crouching and stillness.
+  - Herds flee together; boars, wolves and bears fight back.
+  - Pelt quality (1–3 stars) depends on weapon choice, shot placement and one-shot kills.
+- **Legendaries.** Sir Gobbles-a-Lot, Old Crown, Tusker Tom, The Ghost, Moosifer and Big Earl. They unlock as you level and appear on the map with big payouts.
+- **Abilities.** Hunter Sense (V) highlights animals through foliage. Focus (Q) gives slow motion. Long kill shots sometimes trigger a bullet cam.
+- **Progression.**
+  - XP and ranks, bounty contracts with combos, and weapon tiers.
+  - Upgrades: health, stamina, focus, sense, camo and luck.
+  - A hunting log and a world map.
+  - Saves to CrazyGames cloud storage (with a localStorage fallback).
+- **World.**
+  - A day/night cycle, a campfire you can rest at to skip time, and climbable hunting stands.
+  - An old cabin, a lake dock, and beehives you can shoot for honey (watch out for the bees).
+  - Fireflies, butterflies and fully synthesized audio and music; no audio files are needed.
+- **Characters.** All animals and Dewey are procedural skinned rigs with connected limbs, bouncing googly eyes and many animation states.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| WASD | Move |
+| Mouse | Look |
+| Left click | Shoot (hold to draw the bow) |
+| Right click | Aim down sights |
+| Shift | Sprint |
+| C / Ctrl | Crouch |
+| Space | Jump |
+| R | Reload |
+| E | Interact / hold to harvest |
+| 1–7 / wheel | Switch weapon |
+| V | Hunter Sense |
+| Q | Focus (slow motion) |
+| M | Map |
+| Esc | Pause |
+
+Touch devices get a virtual stick, drag-to-look and on-screen buttons automatically.
+
+## Develop
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+Optional URL parameters:
+- `?q=low|medium|high` forces a graphics quality.
+- `?autoplay=1` skips the click-to-start prompt; it is used by the automated tests in `dev/`.
+
+## Build and upload to CrazyGames
+
+```bash
+npm run build
+```
+
+This produces a self-contained `dist/` folder: `index.html` plus hashed JS, CSS and fonts. All paths are relative (`base: './'`), so it works from CrazyGames' nested CDN folder.
+
+1. Zip the **contents** of `dist/`, so that `index.html` is at the root of the zip.
+2. Upload the zip in the CrazyGames Developer Portal as an HTML5 game.
+
+The SDK is loaded by the `<script>` tag in `index.html`, and `src/core/sdk.js` wraps it:
+- loading start/stop, and gameplay start/stop on play, pause, menus and death
+- `happytime` on level-ups and legendary kills
+- midgame ads on respawn, after leaving the shop and after resting, at most once every 3 minutes and never in the first 2.5 minutes
+- rewarded ads: keep your cash on death, and the Lucky Charm (double pelt value)
+- the `data` module for cloud saves
+- the mute-audio setting
+
+Outside CrazyGames (local dev or another host) the wrapper falls back gracefully. Rewarded ads succeed instantly, midgame ads are skipped, and saves go to localStorage.
+
+## Project layout
+
+```
+src/
+  main.js            game bootstrap, state flow, main loop
+  core/              SDK wrapper, input (mouse/keyboard/touch), noise, utils
+  gfx/               renderer (HDR, god rays, grading, adaptive resolution), materials, geometry helpers
+  world/             terrain, sky/day-night, vegetation, grass, water, props (wagon, camp, stands, cabin, dock)
+  models/            procedural rigs: animals, humans, weapons, googly-eye physics
+  game/              player, weapons, animal AI, progression/economy, effects, game data
+  ui/                HUD and menus
+  audio/             synthesized SFX, ambience and music
+dev/                 Playwright harness used for automated play-testing
+```
