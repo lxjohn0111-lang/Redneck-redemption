@@ -191,6 +191,10 @@ class Game {
     document.addEventListener('pointerlockerror', () => {
       if (this.state === 'play' && !I.locked) this.hud.setCTA(true, 'Click to continue');
     });
+    // flush any pending save when the tab hides or closes (mobile browsers may kill it right after)
+    const flush = () => { try { if (this.progress && this.progress.dirty) this.progress._write(); } catch (e) { /* ignore */ } };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'play' && this.started) { this.expectUnlock = true; I.unlock(); this.pause(); }
     });
@@ -207,7 +211,7 @@ class Game {
 
   _firstStart() {
     if (this.progress.d.settings.showHints && this.progress.d.stats.kills === 0) {
-      this.hud.hint(this.input.isTouch ? 'Use the <b>left stick</b> to move and drag to look around' : '<b>WASD</b> to move · <b>Mouse</b> to look · <b>Shift</b> to sprint', 6);
+      this.hud.hint(this.input.isTouch ? '<b>Left stick</b> moves · <b>drag</b> to look' : '<b>WASD</b> to move · <b>Mouse</b> to look · <b>Shift</b> to sprint', 6);
       setTimeout(() => this.hud.banner(GAME_TITLE.toUpperCase(), 'Hunt critters, sell pelts to Dewey, become a legend!', 'legend', 3.6), 300);
     } else {
       this.hud.banner('WELCOME BACK!', `${this.progress.rank} · ${fmtMoney(this.progress.money)}`, 'level', 2.4);
@@ -221,6 +225,7 @@ class Game {
     if (this.state !== 'play') return;
     this.state = 'paused';
     this.harvesting = false;
+    if (this.progress.dirty) this.progress._write();
     SDK.gameplayStop();
     this.menus.show('pause');
     this.hud.setCTA(false);
@@ -347,7 +352,7 @@ class Game {
     else if (info.headshot && Math.random() < 0.35) this.hud.banner('BULLSEYE!', '', 'combo', 1.2);
     if (this.progress.d.settings.showHints && !this.hintFlags.harvest && this.progress.d.stats.harvested < 2) {
       this.hintFlags.harvest = true;
-      setTimeout(() => this.hud.hint('Walk to the 🔪 and <b>hold E</b> to harvest the pelt', 7), 800);
+      setTimeout(() => this.hud.hint(this.input.isTouch ? 'Walk to the 🔪 and <b>hold E</b> to harvest' : 'Walk to the 🔪 and <b>hold E</b> to harvest the pelt', 7), 800);
     }
   }
 
@@ -645,7 +650,7 @@ class Game {
     switch (it.id) {
       case 'trader': this.openMenu('shop'); this.traderTalk = 2; break;
       case 'board': this.openMenu('board'); break;
-      case 'stand': this.player.enterStand(it.stand); this.hud.hint('Animals rarely look up. Press <b>E</b> or <b>Space</b> to climb down.', 4); break;
+      case 'stand': this.player.enterStand(it.stand); this.hud.hint(this.input.isTouch ? 'Animals rarely look up. Tap <b>E</b> to climb down.' : 'Animals rarely look up. Press <b>E</b> or <b>Space</b> to climb down.', 4); break;
       case 'fire': this._startRest(); break;
       default: break;
     }
@@ -664,7 +669,7 @@ class Game {
     this.animals.harvest(a);
     this.hud.feed(`🔪 ${r.qName} ${r.name} pelt <span class="m">+${fmtMoney(r.value)}</span> <span class="x">+${r.xp} XP</span>`);
     if (this.progress.d.settings.showHints && this.progress.d.stats.harvested === 1) {
-      setTimeout(() => this.hud.hint('Spend your cash at <b>Dewey\'s Jerky Wagon</b> 💲 back at camp', 7), 1200);
+      setTimeout(() => this.hud.hint(this.input.isTouch ? 'Sell at <b>Dewey\'s Wagon</b> 💲 in camp' : 'Spend your cash at <b>Dewey\'s Jerky Wagon</b> 💲 back at camp', 7), 1200);
     }
   }
 
@@ -717,10 +722,10 @@ class Game {
     if (!P.d.settings.showHints) return;
     const s = P.d.stats;
     this._hintT = (this._hintT || 0) + rdt;
-    if (s.kills >= 1 && !this.hintFlags.crouch && this._hintT > 40) { this.hintFlags.crouch = true; this.hud.hint('Press <b>C</b> to crouch — sneaking keeps animals calm', 6); }
-    else if (s.kills >= 2 && !this.hintFlags.senseH && this._hintT > 80) { this.hintFlags.senseH = true; this.hud.hint('Press <b>V</b> for Hunter Sense to spot animals', 6); }
-    else if (s.kills >= 3 && !this.hintFlags.focusH && this._hintT > 120) { this.hintFlags.focusH = true; this.hud.hint('Press <b>Q</b> for Focus — slow time for the perfect shot', 6); }
-    else if (s.kills >= 4 && !this.hintFlags.board && this._hintT > 160) { this.hintFlags.board = true; this.hud.hint('Check the <b>Bounty Board</b> at camp for bonus bounties', 6); }
+    if (s.kills >= 1 && !this.hintFlags.crouch && this._hintT > 40) { this.hintFlags.crouch = true; this.hud.hint(this.input.isTouch ? 'Tap <b>⇩</b> to crouch and sneak' : 'Press <b>C</b> to crouch — sneaking keeps animals calm', 6); }
+    else if (s.kills >= 2 && !this.hintFlags.senseH && this._hintT > 80) { this.hintFlags.senseH = true; this.hud.hint(this.input.isTouch ? 'Tap <b>EYE</b> to spot animals' : 'Press <b>V</b> for Hunter Sense to spot animals', 6); }
+    else if (s.kills >= 3 && !this.hintFlags.focusH && this._hintT > 120) { this.hintFlags.focusH = true; this.hud.hint(this.input.isTouch ? 'Tap <b>SLOW</b> for slow-motion aiming' : 'Press <b>Q</b> for Focus — slow time for the perfect shot', 6); }
+    else if (s.kills >= 4 && !this.hintFlags.board && this._hintT > 160) { this.hintFlags.board = true; this.hud.hint(this.input.isTouch ? 'Check the <b>Bounty Board</b> at camp' : 'Check the <b>Bounty Board</b> at camp for bonus bounties', 6); }
   }
 
   muzzleLight(t) { this.muzzleT = t; }

@@ -19,7 +19,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: var(--body); color: #fff; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-canvas#game { display: block; width: 100vw; height: 100vh; outline: none; cursor: crosshair; }
+canvas#game { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; cursor: crosshair; touch-action: none; }
 button { font-family: var(--title); cursor: pointer; }
 .hidden { display: none !important; }
 .title { font-family: var(--title); letter-spacing: 0.02em; }
@@ -296,10 +296,105 @@ body.touch #feed > :nth-child(n+3) { display: none; }
   body.touch #touch .t-crouch { left: calc(4vw + 122px); }
   body.touch #touch .t-run { left: calc(4vw + 122px); bottom: calc(6vh + 58px); }
   body.touch #banner { top: 104px; max-width: 60vw; }
-  body.touch #banner .b { font-size: 30px; }
-  body.touch #banner .s { font-size: 13px; }
-  body.touch #feed { top: 150px; }
+  body.touch #feed { top: 162px; }
 }
 
 /* free-look fallback: hide the cursor while hunting (the HUD crosshair is the aim point) */
 body.freelook.looking #game { cursor: none; }
+
+/* ================================================================== mobile / small screens */
+/* never let the page itself scroll, bounce or zoom: only menu panels scroll, and only when they must */
+html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; touch-action: none; }
+#touch, #hud { touch-action: none; }
+#menu { touch-action: auto; }
+.panel { overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.cards, .tabs { touch-action: pan-x pan-y; }
+
+/* compact menus: everything fits one phone screen (shop cards swipe sideways) */
+@media (max-height: 540px), (max-width: 560px) {
+  #menu { padding: 6px; }
+  .panel { width: calc(100vw - 12px); max-height: calc(100% - 4px); padding: 10px 14px 12px; border-width: 3px; border-radius: 16px; }
+  .panel h1 { font-size: 25px; margin: 0 44px 2px 0; line-height: 1.05; }
+  .panel h2 { font-size: 16px; margin: 8px 0 4px; }
+  .panel .sub { font-size: 12px; margin-bottom: 6px; }
+  .panel .close { width: 34px; height: 34px; right: 8px; top: 8px; font-size: 15px; border-width: 3px; }
+  .btn { font-size: 16px; padding: 7px 14px 4px; border-width: 3px; box-shadow: 0 3px 0 var(--ink); }
+  .btn.small { font-size: 12px; padding: 5px 9px 3px; }
+  .dewey { padding: 4px 10px; gap: 8px; border-radius: 12px; }
+  .dewey .face { font-size: 24px; }
+  .dewey .say { font-size: 12px; line-height: 1.25; }
+  .tabs { margin: 6px 0; gap: 5px; flex-wrap: nowrap; overflow-x: auto; }
+  .tabs button { font-size: 13px; padding: 5px 10px 3px; white-space: nowrap; }
+  .cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 8px; padding: 2px 2px 8px; }
+  .card { flex: 0 0 min(205px, 64vw); scroll-snap-align: start; padding: 8px 10px; gap: 4px; }
+  .card .nm { font-size: 15px; padding-right: 26px; }
+  .card .ds { font-size: 11px; flex: 0 0 auto; }
+  .card .ic { font-size: 21px; }
+  .card .statl { font-size: 10px; grid-template-columns: 50px 1fr; }
+  .pause { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pause .logo { font-size: 30px; }
+  .pause .sub { margin-top: 6px !important; }
+  .pause .btns { gap: 7px; }
+  .pause .btns .btn { font-size: 16px; }
+  .statgrid { gap: 5px; margin-top: 6px; }
+  .statgrid div { padding: 3px 6px; font-size: 10px; border-radius: 8px; }
+  .statgrid b { font-size: 16px; }
+  .log { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
+  .log .e { padding: 3px 4px; font-size: 9px; border-width: 2px; border-radius: 10px; }
+  .log .e .i { font-size: 20px; }
+  .log .e .n { font-size: 11px; }
+  .board .contract { font-size: 12px; padding: 6px 8px 6px 38px; }
+  .board .contract .ic { font-size: 20px; }
+  .board .contract { padding-right: 84px; }
+  .board .contract > div[style] { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); margin: 0 !important; }
+  .board .contract .rw { font-size: 12px; }
+  .board > div[style*="flex-direction"] { gap: 6px !important; margin-top: 4px !important; }
+  .board .dewey { margin-top: 8px !important; }
+  .board .dewey .title { font-size: 15px !important; }
+  .settings { gap: 6px 10px; font-size: 13px; }
+  .controls { gap: 3px 10px; font-size: 12px; }
+  .controls kbd { border-width: 2px; font-size: 12px; }
+  .death .big { font-size: 40px; }
+  .death .row { margin-top: 10px; }
+  .mapwrap { width: min(calc(100dvh - 120px), 86vw); border-width: 3px; }
+}
+@media (max-height: 420px) {
+  /* shop: Dewey's cash chip moves up beside the close button to free a row */
+  .panel .dewey.shopd { position: absolute; right: 50px; top: 8px; padding: 2px 10px; }
+  .panel .dewey.shopd .say, .panel .dewey.shopd .face { display: none; }
+  .card .ds { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  .pause { grid-template-columns: 1fr; }
+  .pause .logo { font-size: 34px; }
+}
+
+/* touch HUD: smaller text that stays out of the middle of the view */
+body.touch #banner .b { font-size: min(30px, 6.5vw); }
+body.touch #banner .s { font-size: 12px; }
+body.touch #banner { max-width: 90vw; }
+body.touch #aiminfo { font-size: 11px; left: calc(50% + 26px); }
+body.touch #aiminfo .nm { font-size: 13px; }
+body.touch .wl { font-size: 11px; }
+body.touch #hint { top: auto; bottom: 8px; font-size: 12px; max-width: 42vw; padding: 4px 10px; border-width: 1px; }
+body.touch #prompt { font-size: 14px; }
+
+/* touch HUD in portrait: two compact top columns, buttons that never overlap */
+@media (orientation: portrait) {
+  body.touch #topleft { left: 10px; top: 10px; transform: scale(0.66); transform-origin: top left; }
+  body.touch #stats { left: 10px; top: 88px; width: 118px; gap: 3px; }
+  body.touch #compass { left: 140px; right: 58px; width: auto; transform: none; top: 10px; height: 30px; }
+  body.touch #region { left: 140px; right: 58px; transform: none; top: 44px; font-size: 12px; text-align: center; overflow: hidden; }
+  body.touch #weapon { top: 66px; right: 10px; }
+  body.touch #weapon .nm { font-size: 13px; }
+  body.touch #contracts { left: 10px; top: 144px; transform: none; width: 58vw; }
+  body.touch #feed { top: 196px; left: 10px; font-size: 11px; max-width: 62vw; }
+  body.touch #hint { bottom: auto; top: 238px; left: 10px; transform: none; max-width: 62vw; text-align: left; }
+  body.touch #banner { top: 180px; }
+  body.touch #banner .s { display: none; }
+  body.touch #prompt { top: calc(50% + 40px); }
+  body.touch #touch .t-use { right: auto; left: calc(4vw + 20px); bottom: calc(6vh + 124px); }
+  body.touch #touch .t-run { left: calc(4vw + 124px); bottom: calc(6vh + 58px); }
+  body.touch #touch .t-crouch { left: calc(4vw + 124px); bottom: 6vh; }
+  body.touch #touch .t-joy { width: 112px; height: 112px; }
+}

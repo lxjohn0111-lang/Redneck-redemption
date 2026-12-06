@@ -131,7 +131,7 @@ export class Menus {
     const tabs = [['weapons', '🔫 Guns'], ['upgrades', '🛠️ Upgrades'], ['gear', '🎒 Gear & Specials']];
     p.innerHTML = `<button class="close" data-act="close">✕</button>
       <h1>Dewey's Jerky Wagon</h1>
-      <div class="dewey"><div class="face">🧔</div><div class="say">"${line}"</div><div style="margin-left:auto;font-family:var(--title);font-size:26px;color:var(--wood)">${fmtMoney(P.money)}</div></div>
+      <div class="dewey shopd"><div class="face">🧔</div><div class="say">"${line}"</div><div style="margin-left:auto;font-family:var(--title);font-size:26px;color:var(--wood)">${fmtMoney(P.money)}</div></div>
       <div class="tabs">${tabs.map(([k, n]) => `<button data-act="tab" data-arg="${k}" class="${this.shopTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
     const cards = el('div', 'cards');
     if (this.shopTab === 'weapons') {

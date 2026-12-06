@@ -98,15 +98,17 @@ export const SDK = {
 
   // ---- persistent data (CrazyGames cloud save when available, else localStorage)
   getItem(key) {
-    try {
-      if (this.available && state.sdk.data) return state.sdk.data.getItem(key);
-    } catch (e) { /* fall through */ }
+    if (this.available && state.sdk.data) {
+      try { return state.sdk.data.getItem(key); } catch (e) { console.warn('[sdk] data.getItem failed', e); }
+    }
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
   },
   setItem(key, value) {
-    try {
-      if (this.available && state.sdk.data) { state.sdk.data.setItem(key, value); }
-    } catch (e) { /* ignore */ }
+    // On CrazyGames the data module is the single source of truth (cloud save for
+    // signed-in players, SDK-managed local storage for guests).
+    if (this.available && state.sdk.data) {
+      try { state.sdk.data.setItem(key, value); return; } catch (e) { console.warn('[sdk] data.setItem failed', e); }
+    }
     try { window.localStorage.setItem(key, value); } catch (e) { /* ignore */ }
   },
 };
