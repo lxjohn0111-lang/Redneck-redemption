@@ -64,20 +64,23 @@ Optional URL parameters:
 ## Build and upload to CrazyGames
 
 ```bash
-npm run build
+npm run build:crazygames
 ```
 
-This produces a self-contained `dist/` folder: `index.html` plus hashed JS, CSS and fonts. All paths are relative (`base: './'`), so it works from CrazyGames' nested CDN folder.
+This builds the game and packs it into **one self-contained `index.html`**, with JS, CSS and fonts inlined. The result is zipped as `crazygames-upload/backwoods-bounty-crazygames.zip`, which holds just that one file; upload it in the CrazyGames Developer Portal as an HTML5 game.
 
-1. Zip the **contents** of `dist/`, so that `index.html` is at the root of the zip.
-2. Upload the zip in the CrazyGames Developer Portal as an HTML5 game.
+`crazygames-upload/` also holds:
+- the submission text (`DESCRIPTION.txt`: description, features, keyboard and touch controls)
+- two 10-second gameplay videos: landscape 1920×1080 and portrait 1080×1620
+
+Re-record the videos with `node dev/record-video.cjs <w> <h> <out.mp4> [seconds] [fps]` while `npm run preview` is running.
 
 The SDK is loaded by the `<script>` tag in `index.html`, and `src/core/sdk.js` wraps it:
 - loading start/stop, and gameplay start/stop on play, pause, menus and death
 - `happytime` on level-ups and legendary kills
 - midgame ads on respawn, after leaving the shop and after resting, at most once every 3 minutes and never in the first 2.5 minutes
 - rewarded ads: keep your cash on death, and the Lucky Charm (double pelt value)
-- the `data` module for cloud saves
+- the **data module** for saves (cloud for signed-in players, SDK-managed for guests); saves are flushed on pause, tab hide and page close
 - the mute-audio setting
 
 Outside CrazyGames (local dev or another host) the wrapper falls back gracefully. Rewarded ads succeed instantly, midgame ads are skipped, and saves go to localStorage.

@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview --host",
+    "build:crazygames": "vite build && node dev/build-crazygames.cjs"
   },
   "dependencies": {
     "three": "0.170.0"

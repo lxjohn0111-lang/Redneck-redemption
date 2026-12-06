@@ -1,0 +1,54 @@
+BACKWOODS BOUNTY: CrazyGames submission text
+==========================================
+
+SHORT DESCRIPTION
+-----------------
+Backwoods Bounty is a cartoony first-person hunting game set in a bright, low-poly valley full of googly-eyed critters. Track deer, turkeys, boars and bears, land the perfect shot, and sell your pelts to Uncle Dewey at his Jerky Wagon. Spend your cash on seven weapons, from a trusty bolt rifle to a silent bow and a belt-fed machine gun. Then hunt down six legendary beasts like Sir Gobbles-a-Lot and Big Earl the grizzly.
+
+FEATURES
+--------
+- First-person shooting mixed with relaxed hunting: aim down sights, recoil, reloads and a bullet cam for long shots
+- 10 animal species with funny googly eyes; they hear you, spot you, flee in herds or charge
+- Pelt quality from 1 to 3 stars rewards clean shots and the right weapon
+- 6 legendary animals, bounties, level-ups and upgrades
+- Hunter Sense to spot animals, Focus slow motion, a day/night cycle and climbable hunting stands
+- Progress saves automatically
+
+CONTROLS (KEYBOARD AND MOUSE)
+-----------------------------
+WASD: move
+Mouse: look
+Left click: shoot (hold to draw the bow)
+Right click: aim down sights
+Shift: sprint
+C or Ctrl: crouch / sneak
+Space: jump
+R: reload
+E: interact / hold to harvest a pelt
+1-7 or mouse wheel: switch weapon
+V: Hunter Sense
+Q: Focus (slow motion)
+M: map
+Esc: pause
+
+CONTROLS (MOBILE / TOUCH)
+-------------------------
+Left stick: move
+Drag on the right side: look
+FIRE: shoot
+AIM: toggle aim down sights
+E: interact / hold to harvest
+R: reload
+Swap button: switch weapon
+EYE: Hunter Sense
+SLOW: Focus (slow motion)
+RUN / crouch buttons: sprint / sneak
+Pause button (top right): menu, map and settings
+
+UPLOAD NOTES
+------------
+- Game file: backwoods-bounty-crazygames.zip holds a single index.html. Everything (code, styles, fonts) is inlined, and all models and sounds are generated in code. The CrazyGames SDK v3 is loaded from sdk.crazygames.com by a script tag.
+- Saving: progress is stored through the CrazyGames SDK data module (SDK.data.getItem/setItem). That is cloud save for signed-in players and SDK-managed storage for guests. It falls back to localStorage only when the SDK is missing.
+- SDK events used: loadingStart/loadingStop, gameplayStart/gameplayStop (pause, menus, death), happytime (level-ups, legendary kills), midgame ads (at most every 3 minutes, never in the first 2.5 minutes of play), rewarded ads (keep your cash on death, Lucky Charm), and the muteAudio setting.
+- Orientation: plays in both landscape and portrait; landscape is recommended on phones.
+- Videos: backwoods-bounty-landscape-1920x1080.mp4 and backwoods-bounty-portrait-1080x1620.mp4 (10 s, 24 fps, H.264, no audio).
