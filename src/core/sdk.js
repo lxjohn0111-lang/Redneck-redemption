@@ -14,7 +14,9 @@ const state = {
   authListeners: [],
   user: null,
   systemInfo: null,
-  banner: { shown: false, lastReq: -1e9, retry: null },
+  banners: {},
+  bannersOff: false,
+  bannerListeners: [],
 };
 
 const urlMute = /[?&]muteAudio=true/.test(location.search);
@@ -146,6 +148,8 @@ export const SDK = {
       try { hooks.onEnd && hooks.onEnd(ok, err); } catch (e) { console.error(e); }
     };
     if (!this.available) {
+      // ad preview (test builds): simulate a short video so every ad moment is visible
+      if (this.adPreview) { hooks.onStart && hooks.onStart(); setTimeout(() => done(true), type === 'rewarded' ? 2200 : 1800); return; }
       if (type === 'rewarded') { hooks.onStart && hooks.onStart(); setTimeout(() => done(true), 400); }
       else setTimeout(() => done(false, { code: 'noSdk' }), 0);
       return;
@@ -161,29 +165,53 @@ export const SDK = {
     }
   },
 
-  // ---- in-game banner (menus only, fullscreen only: see main.js)
-  /** returns true when a banner is (or will be) showing in the container */
-  showBanner(id, width, height) {
-    if (!this.available || !state.sdk.banner) return false;
-    const B = state.banner;
+  // ---- in-game banners (menu screens only, never during gameplay: see syncBanner in main.js)
+  /** true once CrazyGames says banners can't run this session (Basic Launch, Kids mode, mobile app, refresh cap) */
+  get bannersOff() { return state.bannersOff; },
+  /** fn() runs once banners turn out to be unavailable, so the reserved space can be released */
+  onBannersOff(fn) { state.bannerListeners.push(fn); },
+  /** test builds outside CrazyGames (window.__adPreview): show where every ad goes, with placeholders */
+  get adPreview() { return !this.available && !!window.__adPreview; },
+  /**
+   * Fills the container `id` (already on screen at its final size). opts: { width, height } for a fixed
+   * size, or { responsive: true } to let CrazyGames pick the best-paying size that fits the container.
+   * Returns true when a banner is (or will be) showing.
+   */
+  showBanner(id, opts = {}) {
+    if (this.adPreview) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = `<div class="adph"><b>AD</b><span>CrazyGames banner<br>${el.offsetWidth}×${el.offsetHeight}</span></div>`;
+      return true;
+    }
+    if (!this.available || !state.sdk.banner || state.bannersOff) return false;
+    const B = state.banners[id] || (state.banners[id] = { shown: false, lastReq: -1e9, retry: null });
     if (B.shown) return true;
     B.shown = true;
-    const now = performance.now();
-    const wait = Math.max(0, 21000 - (now - B.lastReq));
     const go = () => {
       B.retry = null;
       if (!B.shown) return;
       B.lastReq = performance.now();
       try {
-        const p = state.sdk.banner.requestBanner({ id, width, height });
-        if (p && p.catch) p.catch((e) => { if (e && e.code === 'bannerCooldown' && B.shown) B.retry = setTimeout(go, 21000); });
+        const api = state.sdk.banner;
+        const p = opts.responsive && api.requestResponsiveBanner ? api.requestResponsiveBanner(id) : api.requestBanner({ id, width: opts.width, height: opts.height });
+        if (p && p.catch) p.catch((e) => {
+          const code = e && e.code;
+          if (code === 'bannersDisabled' || code === 'bannersDisabledBasicLaunch' || code === 'bannersDisabledMobileApp' || code === 'maxRefreshReached') {
+            if (!state.bannersOff) { state.bannersOff = true; state.bannerListeners.forEach((f) => { try { f(); } catch (err) { /* ignore */ } }); }
+          }
+          else if ((code === 'bannerCooldown' || code === 'unfilled' || code === 'notVisible') && B.shown && !B.retry) B.retry = setTimeout(go, 21000);
+        });
       } catch (e) { /* ignore */ }
     };
+    // CrazyGames needs 20 s between requests for the same container
+    const wait = Math.max(0, 21000 - (performance.now() - B.lastReq));
     if (wait > 0) B.retry = setTimeout(go, wait); else go();
     return true;
   },
   hideBanner(id) {
-    const B = state.banner;
+    if (this.adPreview) { const el = document.getElementById(id); if (el) el.innerHTML = ''; return; }
+    const B = state.banners[id];
+    if (!B) return;
     if (B.retry) { clearTimeout(B.retry); B.retry = null; }
     if (!B.shown) return;
     B.shown = false;

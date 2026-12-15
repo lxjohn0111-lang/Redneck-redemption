@@ -132,10 +132,17 @@ class Game {
     this.hud = new HUD(this);
     this.rewards = new Rewards(this);
     this.menus = new Menus(this);
-    this.bannerEl = document.createElement('div');
-    this.bannerEl.id = 'cg-banner';
-    this.bannerEl.className = 'hidden';
-    document.body.appendChild(this.bannerEl);
+    // two in-game banner slots (CrazyGames allows at most 2 per screen): a strip under the menu and,
+    // on wide screens, a rectangle beside it. Menus shrink to leave room, so nothing is ever covered.
+    this.bannerEls = {};
+    for (const id of ['cg-banner', 'cg-banner-side']) {
+      const e = document.createElement('div');
+      e.id = id;
+      e.className = 'cg-ad hidden';
+      document.body.appendChild(e);
+      this.bannerEls[id] = e;
+    }
+    SDK.onBannersOff(() => this.syncBanner());
     SDK.onAuth((user) => this._onAuth(user));
     this.weapons.equip(this.weapons.owned.includes(this.progress.d.equipped) ? this.progress.d.equipped : 'rifle', true);
     this.applyUpgrades();
@@ -360,7 +367,9 @@ class Game {
     this.adBusy = true;
     this.harvesting = false;
     this.focusActive = false;
-    this.hud.setAdWait(true);
+    this.hud.setAdWait(true, SDK.adPreview
+      ? `📺 AD PREVIEW · ${type === 'rewarded' ? 'rewarded video' : 'midgame video'} plays here on CrazyGames`
+      : null);
     this.syncBanner();
     SDK.requestAd(type, {
       onStart: () => {
@@ -465,25 +474,51 @@ class Game {
   }
 
   // ---------------------------------------------------------------- banners (menus only, fullscreen only)
-  _isFullscreen() {
-    if (document.fullscreenElement || document.webkitFullscreenElement) return true;
-    // the host page makes the game iframe fullscreen: the frame then covers the whole screen
-    return Math.abs(innerWidth - screen.width) <= 2 && Math.abs(innerHeight - screen.height) <= 2;
+  /** banner slots for the current screen: { bottom: {w,h}|null, side: {w,h}|null } */
+  _bannerLayout() {
+    const screens = ['title', 'pause', 'shop', 'board', 'boosts', 'log', 'map', 'settings', 'controls', 'death', 'trophy'];
+    const can = (SDK.available || SDK.adPreview) && !SDK.bannersOff && !this.adBusy
+      && !!this.menus.open && screens.includes(this.menus.open);
+    if (!can) return { bottom: null, side: null };
+    const W = innerWidth, H = innerHeight;
+    let bottom = null, side = null;
+    // bottom strip: CrazyGames fills it with the best size that fits (970x90, 728x90, 468x60 or 320x50)
+    if (W >= 760 && H >= 560) bottom = { w: Math.min(970, W - 32), h: 90 };
+    else if (W >= 500 && H >= 400) bottom = { w: 468, h: 60 };
+    else if (W >= 336 && H >= 300) bottom = { w: 320, h: 50 };
+    // side rectangle on wide screens (336x280, 300x250, 300x600, 160x600...)
+    const sideH = H - (bottom ? bottom.h + 20 : 0) - 32;
+    if (!this.input.isTouch && W >= 1120 && sideH >= 280) side = { w: 336, h: Math.min(600, sideH) };
+    return { bottom, side };
   }
 
   syncBanner() {
-    if (!this.bannerEl || !this.menus) return;
-    const screens = ['title', 'pause', 'shop', 'board', 'boosts', 'log', 'map', 'settings', 'controls'];
-    const want = SDK.available && !this.input.isTouch && (!SDK.deviceType || SDK.deviceType === 'desktop')
-      && !this.adBusy && this._isFullscreen() && innerWidth >= 900 && innerHeight >= 600
-      && !!this.menus.open && screens.includes(this.menus.open);
-    if (want === this._bannerOn) return;
-    this._bannerOn = want;
-    document.body.classList.toggle('has-banner', want);
-    this.bannerEl.classList.toggle('hidden', !want);
-    if (want) SDK.showBanner('cg-banner', 728, 90);
-    else SDK.hideBanner('cg-banner');
+    if (!this.bannerEls || !this.menus) return;
+    const L = this._bannerLayout();
+    const key = JSON.stringify(L) + innerWidth + 'x' + innerHeight;
+    if (key === this._bannerKey) return;
+    this._bannerKey = key;
+    const W = innerWidth, H = innerHeight, root = document.documentElement.style;
+    const resB = L.bottom ? L.bottom.h + 20 : 0, resR = L.side ? L.side.w + 32 : 0;
+    root.setProperty('--ad-b', resB + 'px');
+    root.setProperty('--ad-r', resR + 'px');
+    document.body.classList.toggle('ad-bottom', !!L.bottom);
+    document.body.classList.toggle('ad-side', !!L.side);
+    const place = (id, slot, pos) => {
+      const e = this.bannerEls[id];
+      const old = e.dataset.size || '';
+      const size = slot ? slot.w + 'x' + slot.h : '';
+      if (old && old !== size) SDK.hideBanner(id); // resized: clear, then request again for the new size
+      e.dataset.size = size;
+      e.classList.toggle('hidden', !slot);
+      if (!slot) { SDK.hideBanner(id); return; }
+      Object.assign(e.style, { width: slot.w + 'px', height: slot.h + 'px' }, pos(slot));
+      SDK.showBanner(id, { responsive: true });
+    };
+    place('cg-banner', L.bottom, (s) => ({ left: Math.round((W - s.w) / 2) + 'px', top: '', right: '' }));
+    place('cg-banner-side', L.side, (s) => ({ right: '16px', left: '', top: Math.max(16, Math.round((H - resB - s.h) / 2)) + 'px' }));
   }
+
 
   // ---------------------------------------------------------------- settings / upgrades
   applySettings() {

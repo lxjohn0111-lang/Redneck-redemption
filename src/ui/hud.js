@@ -226,7 +226,10 @@ export class HUD {
 
   setCTA(on, text) { this.cta.classList.toggle('hidden', !on); if (text) this.cta.textContent = text; }
 
-  setAdWait(on) { this.adwait.classList.toggle('hidden', !on); }
+  setAdWait(on, text) {
+    this.adwait.classList.toggle('hidden', !on);
+    this.adwait.firstChild.innerHTML = text || '📺 Ad break · the hunt continues right after';
+  }
 
   /** short non-blocking notice (works over menus too) */
   toast(html, time = 3.2) {

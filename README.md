@@ -81,7 +81,8 @@ The SDK is loaded by the `<script>` tag in `index.html`, and `src/core/sdk.js` w
 - `happytime` on level-ups and legendary kills, `reportGameCompletedPercentage` (legendaries bagged) and `setGameContext`
 - midgame ads only at natural breaks: Play from the Main Menu, Back to camp, waking up after resting, and finishing a legendary hunt. There is no own timer (CrazyGames paces them), none during the tutorial, none on navigation buttons
 - 18 rewarded placements (`src/game/boosts.js`): 12 boosts plus weapon test-drive, bounty swap, double bounty, keep-your-cash revive, double daily gift and double trophy reward. Each has a video icon and its own cooldown, and none stack
-- one 728x90 banner on menu screens, desktop fullscreen only (`syncBanner` in `src/main.js`)
+- up to 2 responsive in-game banners on menu screens only (bottom strip + side rectangle on wide desktops), in reserved space; never during gameplay (`syncBanner` in `src/main.js`)
+- every ad placement is documented in `crazygames-upload/AD-SCENARIOS.md`; set `window.__adPreview = true` in a test build to see placeholder banners and simulated video ads
 - the **data module** for saves (cloud for signed-in players, SDK-managed for guests); read at boot and on auth change, written only when the save changed
 - the user module (username/avatar on the Main Menu, Log in button, auth listener)
 - the mute-audio setting, which overrides in-game volume; audio is hard-muted from adStarted to adFinished/adError

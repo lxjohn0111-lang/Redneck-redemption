@@ -418,8 +418,9 @@ body:not(.touch) #aiminfo { left: calc(50% + 40px * var(--ui)); transform: scale
 body:not(.touch) #hitmarker { transform: scale(var(--ui)); }
 body:not(.touch) #clicktoplay { font-size: calc(clamp(22px, 2.6vw, 34px) * var(--uim)); }
 /* menus grow with big (fullscreen) windows and keep fitting the screen */
-.panel { transform: scale(var(--uim)); max-height: calc(var(--menu-h, 90vh) / var(--uim)); width: min(980px, calc(94vw / var(--uim))); }
-.mapwrap { width: min(calc(74vh / var(--uim)), calc(86vw / var(--uim))); }
+/* --ad-b / --ad-r: space reserved for in-game banners (set by syncBanner), so menus never sit under an ad */
+.panel { transform: scale(var(--uim)); max-height: calc((100vh - var(--ad-b, 0px)) * 0.9 / var(--uim)); width: min(980px, calc((100vw - var(--ad-r, 0px)) * 0.94 / var(--uim))); }
+.mapwrap { width: min(calc((100vh - var(--ad-b, 0px)) * 0.74 / var(--uim)), calc((100vw - var(--ad-r, 0px)) * 0.86 / var(--uim))); }
 /* small desktop windows (e.g. Chromebooks): keep the HUD readable and uncluttered */
 @media (max-height: 520px) {
   body:not(.touch) #feed > :nth-child(n+4) { display: none; }
@@ -475,10 +476,14 @@ body.cine #hud, body.cine #touch, body.cine #clicktoplay, body.cine #scope, body
 /* main menu: the living world behind it, no HUD */
 body.intitle #hud, body.intitle #touch, body.intitle #clicktoplay { display: none !important; }
 
-/* ---- in-game banner: menus only, fullscreen only, in its own reserved strip */
-#cg-banner { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); width: 728px; height: 90px; z-index: 35; border-radius: 6px; overflow: hidden; }
-body.has-banner { --menu-h: calc(100vh - 130px); }
-body.has-banner #menu { padding-bottom: 110px; }
+/* ---- in-game banners: menu screens only, in their own reserved space (never over UI, never in gameplay) */
+.cg-ad { position: fixed; z-index: 35; overflow: hidden; border-radius: 6px; }
+#cg-banner { bottom: calc(10px + var(--sa-b)); }
+body.ad-bottom #menu { padding-bottom: calc(var(--ad-b) + var(--sa-b)); }
+body.ad-side #menu { padding-right: var(--ad-r); }
+/* ad preview placeholder (test builds only, never on CrazyGames) */
+.adph { width: 100%; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 10px; text-align: center; background: repeating-linear-gradient(45deg, #f3ead6 0 12px, #e9dec5 12px 24px); border: 2px dashed var(--wood); border-radius: 6px; color: var(--wood-d, #4a2a14); font: 800 13px/1.25 'Nunito', sans-serif; }
+.adph b { font-family: var(--title); font-weight: 400; font-size: 16px; background: var(--gold); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 3px 8px 0; }
 
 /* ---- main menu */
 .titlep { max-width: 760px; text-align: center; }
@@ -546,4 +551,18 @@ body.touch #touch .t-fire, body.touch #touch .t-pause, body.touch #touch .t-swap
   .trophy .treward b { font-size: 20px; }
   #adwait .chip { font-size: 15px; }
   .tst { font-size: 13px; padding: 5px 12px; }
+}
+
+/* while in-game banners are up (menus only), the dimmed HUD behind the menu steps aside so no ad ever sits on game UI */
+body.ad-bottom #hud, body.ad-side #hud, body.ad-bottom #touch, body.ad-side #touch { visibility: hidden; }
+/* phones in landscape with a banner strip: keep the whole main menu on one screen */
+@media (max-height: 420px) {
+  body.ad-bottom .titlep .logo { font-size: 26px; }
+  body.ad-bottom .titlep > .sub { margin-top: 2px; font-size: 12px; }
+  body.ad-bottom .btn.play { font-size: 24px; padding: 6px 36px 3px; }
+  body.ad-bottom .tp-main { gap: 6px; margin: 2px 0 6px; }
+  body.ad-bottom .daily { padding: 2px 8px; }
+  body.ad-bottom .daily .gi { font-size: 18px; }
+  body.ad-bottom .tp-row { gap: 6px; }
+  body.ad-bottom .tp-row .btn { font-size: 13px; padding: 5px 10px 2px; }
 }
