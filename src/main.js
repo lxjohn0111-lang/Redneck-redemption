@@ -162,7 +162,7 @@ class Game {
     setTimeout(() => L.remove(), 700);
     SDK.reportCompletion((this.progress.d.legends.length / LEGENDARIES.length) * 100);
     this._context();
-    if ((this.progress.returning || params.has('title')) && !params.has('autoplay')) {
+    if ((this.progress.returning || params.has('title') || window.__showTitle) && !params.has('autoplay')) {
       // returning players land on the main menu
       this.toTitle();
     } else {
