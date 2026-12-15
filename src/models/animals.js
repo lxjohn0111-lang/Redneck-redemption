@@ -698,15 +698,31 @@ export class Animator {
     const hop = P.hop;
     const offs = hop ? LEG_OFF.hop : null;
 
-    // ---- legs
+    // ---- legs: planted stance (foot sweeps back at ground speed, so hooves don't skate)
+    // followed by a quicker lifted swing. Swing amplitude is solved from stride and hip height.
+    const duty = hop ? 0.5 : lerp(0.64, 0.36, w.run);
+    const hipH = Math.max(0.1, d.bodyY - d.ry * 0.34);
+    const ampFit = Math.asin(clamp((duty * stride) / (2 * hipH), 0.05, 0.92));
     for (const k of ['FL', 'FR', 'BL', 'BR']) {
       const front = k[0] === 'F';
       const off = offs ? offs[k] : lerp(LEG_OFF.walk[k], LEG_OFF.run[k], w.run);
-      const p = ph + off * Math.PI * 2;
-      const amp = lerp(0.32, front ? 0.78 : 0.7, w.run) * w.move * (hop ? 1.3 : 1);
+      const u = ((this.phase + off) % 1 + 1) % 1;
+      const amp = clamp(ampFit, 0.18, front ? 0.85 : 0.78) * w.move;
+      let hipA, lift, squash = 0;
+      if (u < duty) {
+        const s = u / duty;
+        hipA = lerp(-amp, amp, s + (smoothstep(0, 1, s) - s) * 0.3);
+        lift = 0;
+        squash = Math.sin(s * Math.PI); // weight-bearing knee give
+      } else {
+        const s = (u - duty) / (1 - duty);
+        hipA = lerp(amp, -amp, smoothstep(0, 1, s));
+        lift = Math.sin(s * Math.PI);
+      }
       const U = b['leg' + k + 'U'], L = b['leg' + k + 'L'];
-      U.rotation.set(-Math.sin(p) * amp, 0, 0);
-      L.rotation.set(Math.max(0, Math.cos(p)) * lerp(0.45, 1.1, w.run) * w.move * (front ? 1 : 0.7), 0, 0);
+      U.rotation.set(hipA, 0, 0);
+      const knee = (lift * lerp(0.55, 1.15, w.run) + squash * 0.08) * w.move * (front ? 1 : 0.75);
+      L.rotation.set(knee, 0, 0);
       // rear up on hind legs (bear roar)
       if (w.rear > 0.01) {
         if (front) { U.rotation.x = lerp(U.rotation.x, -0.9, w.rear); L.rotation.x = lerp(L.rotation.x, 0.9 + Math.sin(T * 9) * 0.15, w.rear); }
@@ -715,18 +731,22 @@ export class Animator {
     }
     // ---- body
     const body = b.body;
-    const bob = (Math.sin(ph * 2) * 0.018 * (1 - w.run) + Math.abs(Math.sin(ph)) * 0.08 * w.run) * w.move * d.bodyY;
+    // walk: gentle double dip per cycle + hip sway; gallop: smooth bound with a rocking spine
+    const sph = Math.sin(ph);
+    const bob = (Math.sin(ph * 2 - 0.6) * 0.022 * (1 - w.run) + (sph * sph - 0.5) * 0.09 * w.run) * w.move * d.bodyY;
     const breathe = Math.sin(T * (2.2 + w.run * 4)) * 0.012;
     body.position.y = body.userData.rest.y + bob - w.graze * 0.02 * d.bodyY;
-    body.rotation.set(Math.sin(ph) * 0.07 * w.run * w.move - w.rear * 0.95, 0, Math.sin(ph) * 0.03 * w.move * (1 - w.run));
+    const bodyPitch = Math.sin(ph - 0.4) * 0.075 * w.run * w.move;
+    body.rotation.set(bodyPitch - w.rear * 0.95, sph * 0.045 * w.move * (1 - w.run), Math.sin(ph + 0.8) * 0.03 * w.move * (1 - w.run));
     body.scale.set(1 + breathe, 1 + breathe, 1);
     if (w.rear > 0.01) body.position.y += w.rear * d.len * 0.32;
     // ---- neck & head
     const neck = b.neck, head = b.head;
     const hitK = this.hitT;
     const atk = Math.sin(this.attackT * Math.PI);
-    const neckPitch = w.graze * 1.15 - w.alert * 0.35 + w.run * 0.25 + atk * 0.35 - hitK * 0.4 + w.roar * -0.2 + Math.sin(ph * 2) * 0.04 * w.move + w.rear * 0.7;
-    neck.rotation.set(neckPitch, this.look.yaw * 0.45 * (1 - w.graze), 0);
+    // the neck nods with each walking step and counters the galloping spine so the head stays steady
+    const neckPitch = w.graze * 1.15 - w.alert * 0.35 + w.run * 0.25 + atk * 0.35 - hitK * 0.4 + w.roar * -0.2 + Math.sin(ph * 2 + 0.5) * 0.05 * w.move * (1 - w.run) - bodyPitch * 0.8 + w.rear * 0.7;
+    neck.rotation.set(neckPitch, this.look.yaw * 0.45 * (1 - w.graze) - sph * 0.04 * w.move * (1 - w.run), 0);
     const headPitch = w.graze * 0.35 + w.alert * 0.15 - w.run * 0.15 + this.look.pitch - atk * 0.25 - w.roar * 0.35;
     head.rotation.set(headPitch, this.look.yaw * 0.55 * (1 - w.graze), Math.sin(T * 0.7) * 0.05 * (1 - w.move) + hitK * 0.3);
     // ---- jaw / chew / roar

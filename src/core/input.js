@@ -1,6 +1,7 @@
 // Keyboard / mouse / pointer-lock + on-screen touch controls.
 export class Input {
-  constructor(canvas) {
+  /** touchOverride: true/false from CrazyGames device detection; undefined = detect */
+  constructor(canvas, touchOverride) {
     this.canvas = canvas;
     this.down = new Set();
     this.pressed = new Set();
@@ -9,7 +10,7 @@ export class Input {
     this.enabled = true;
     this.touch = null;
     this.onLockChange = null;
-    this.isTouch = ('ontouchstart' in window || navigator.maxTouchPoints > 0) && matchMedia('(pointer: coarse)').matches;
+    this.isTouch = typeof touchOverride === 'boolean' ? touchOverride : ('ontouchstart' in window || navigator.maxTouchPoints > 0) && matchMedia('(pointer: coarse)').matches;
     this.joy = { x: 0, y: 0 };
     this.virt = new Set();
     this.virtPressed = new Set();
@@ -21,7 +22,8 @@ export class Input {
     this.everLocked = false;
     this.cursorX = 0.5;
 
-    const block = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyF', 'ControlLeft']);
+    // keys the page must not act on (scrolling, focus moves). Esc is never used by the game.
+    const block = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'KeyF']);
     window.addEventListener('keydown', (e) => {
       if (block.has(e.code)) e.preventDefault();
       if (!this.down.has(e.code)) this.pressed.add(e.code);
@@ -137,7 +139,7 @@ export class Input {
       <button class="t-btn t-swap" data-k="Swap">⇄</button>
       <button class="t-btn t-crouch" data-k="KeyC">⇩</button>
       <button class="t-btn t-run" data-k="ShiftLeft">RUN</button>
-      <button class="t-btn t-pause" data-k="Escape">II</button>`;
+      <button class="t-btn t-pause" data-k="KeyP">II</button>`;
     document.body.appendChild(root);
     this.touch = root;
     const joy = root.querySelector('.t-joy'), knob = root.querySelector('.t-knob');

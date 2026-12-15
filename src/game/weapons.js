@@ -313,7 +313,8 @@ export class WeaponSystem {
   // ---------------------------------------------------------------- firing
   fire(W, ctx) {
     const g = this.game, player = ctx.player;
-    this.ammo[this.current]--;
+    // Bottomless Bag boost: no ammo used (the bow still nocks each arrow by hand)
+    if (!(g.progress.buffs.ammo > 0) || W.type === 'bow') this.ammo[this.current]--;
     this.fireCooldown = W.interval;
     this.lastShotT = this.t;
     const cam = g.camera;
@@ -746,16 +747,29 @@ export class WeaponSystem {
     pos.y += Math.sin(T * 1.6) * 0.004 * breathe;
     pos.x += Math.sin(T * 0.8) * 0.002 * breathe;
     rotX += Math.sin(T * 1.6 + 0.6) * 0.006 * breathe;
-    // walk bob
-    const ph = player.bobPhase * Math.PI;
-    const bob = player.bobAmt * (1 - ads * 0.88);
-    pos.x += Math.cos(ph) * 0.012 * bob;
-    pos.y += -Math.abs(Math.sin(ph)) * 0.014 * bob;
-    rotZ += Math.cos(ph) * 0.02 * bob;
-    // sprint pose: canted and lowered
+    // walk bob: figure-of-eight that trails the head's step cycle slightly (the arms carry inertia)
+    const p = player.bobPhase - 0.08;
+    const bob = player.bobAmt * (1 - ads * 0.9);
+    const side = Math.sin(p * Math.PI), dip = -Math.cos(p * Math.PI * 2);
+    pos.x += side * 0.011 * bob;
+    pos.y += dip * 0.008 * bob;
+    rotZ += side * 0.016 * bob;
+    rotY += side * 0.01 * bob;
+    rotX += dip * 0.008 * bob;
+    // movement inertia: strafing tilts the gun, starting/stopping nudges it back/forward, falling lifts it
+    const lv = player.localVel || { f: 0, s: 0 };
+    const k2 = 1 - ads * 0.85;
+    pos.x -= clamp(lv.s * 0.0022, -0.012, 0.012) * k2;
+    rotZ -= clamp(lv.s * 0.008, -0.04, 0.04) * k2;
+    pos.z += clamp(lv.f * 0.0016, -0.012, 0.014) * k2 * (1 - sprint);
+    if (!player.onGround) pos.y += clamp(-player.vel.y * 0.003, -0.02, 0.025) * k2;
+    // sprint pose: canted and lowered, pumping with the arms on every step
     pos.x += -0.05 * sprint; pos.y += -0.05 * sprint; pos.z += 0.04 * sprint;
     rotX += -0.28 * sprint; rotY += 0.55 * sprint; rotZ += 0.35 * sprint;
-    pos.y += Math.sin(ph * 2) * 0.012 * sprint * player.bobAmt;
+    pos.y += dip * 0.016 * sprint * player.bobAmt;
+    pos.x += side * 0.02 * sprint * player.bobAmt;
+    rotX += dip * 0.05 * sprint * player.bobAmt;
+    rotY += side * 0.07 * sprint * player.bobAmt;
     // crouch tilt
     rotZ += player.crouch * 0.04 * (1 - ads);
     // landing

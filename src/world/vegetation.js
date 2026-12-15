@@ -97,7 +97,8 @@ export function buildPine(seed, lod = false) {
       const hh = H * 0.3;
       const g = cone(r, hh, 8);
       paint(g, (x, y, z, nx, ny, nz, out) => out.copy(C(0x1f3d1c)).lerp(C(0x86bb3f), smoothstep(-hh / 2, hh / 2, y) * (0.6 + f * 0.4)));
-      pb.parts.push(g.translate(0, H * 0.3 + f * H * 0.6 + hh / 2 - hh * 0.1, 0).toNonIndexed());
+      pb.parts.push(g.translate(0, H * 0.3 + f * H * 0.6 + hh / 2 - hh * 0.1, 0));
+      { const q = pb.parts[pb.parts.length - 1]; if (q.index) pb.parts[pb.parts.length - 1] = q.toNonIndexed(); }
       pb.parts[pb.parts.length - 1].deleteAttribute('uv');
     }
     // toNonIndexed parts need an index for merge consistency

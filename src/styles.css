@@ -2,6 +2,12 @@
 @font-face { font-family: 'Nunito'; src: url('./fonts/Nunito.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
 
 :root {
+  --ui: 1; /* UI scale, set from the window size in main.js (1280x720 = 1) */
+  --uim: max(1, var(--ui)); /* menus only grow; small screens use the compact layout instead */
+  --sa-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sa-r: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --sa-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sa-l: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
   --wood: #6b3f22;
   --wood-d: #3e2414;
   --wood-l: #9a6436;
@@ -166,10 +172,6 @@ button { font-family: var(--title); cursor: pointer; }
 #scope .dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #ff3a2a; box-shadow: 0 0 6px #ff3a2a; }
 #scope .thick { position: absolute; background: #111; }
 
-#letterbox::before, #letterbox::after { content: ''; position: fixed; left: 0; right: 0; height: 11vh; background: #000; z-index: 11; transition: transform 0.35s; }
-#letterbox::before { top: 0; transform: translateY(-100%); }
-#letterbox::after { bottom: 0; transform: translateY(100%); }
-#letterbox.on::before, #letterbox.on::after { transform: none; }
 
 #hint { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); font-size: 17px; padding: 8px 18px; border-radius: 14px; background: rgba(20,10,4,0.7); border: 2px solid rgba(255,201,60,0.6); transition: opacity 0.4s; white-space: nowrap; }
 #hint b { font-family: var(--title); color: var(--gold); font-weight: 400; }
@@ -179,7 +181,7 @@ button { font-family: var(--title); cursor: pointer; }
 
 /* ------------------------------------------------------------------ menus */
 #menu { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(20,10,4,0.35), rgba(20,10,4,0.78)); }
-.panel { width: min(980px, 94vw); max-height: 90vh; overflow: auto; background: var(--paper); color: var(--ink); border: 5px solid var(--ink); border-radius: 22px; box-shadow: 0 10px 0 rgba(0,0,0,0.35), inset 0 0 60px rgba(160, 110, 50, 0.25); padding: 18px 22px 22px; position: relative; scrollbar-width: thin; }
+.panel { width: min(980px, 94vw); max-height: 90vh; overflow: auto; background: var(--paper); color: var(--ink); border: 5px solid var(--ink); border-radius: 22px; box-shadow: 0 10px 0 rgba(0,0,0,0.35), inset 0 0 60px rgba(160, 110, 50, 0.25); padding: 18px 22px 22px; position: relative; }
 .panel h1 { font-family: var(--title); font-weight: 400; font-size: clamp(30px, 4.5vw, 46px); margin: 0 0 4px; color: var(--red); }
 .panel h2 { font-family: var(--title); font-weight: 400; font-size: 22px; margin: 14px 0 8px; color: var(--wood); }
 .panel .sub { font-weight: 800; opacity: 0.75; margin-bottom: 10px; }
@@ -328,32 +330,30 @@ html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; 
   .cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 8px; padding: 2px 2px 8px; }
   .card { flex: 0 0 min(205px, 64vw); scroll-snap-align: start; padding: 8px 10px; gap: 4px; }
   .card .nm { font-size: 15px; padding-right: 26px; }
-  .card .ds { font-size: 11px; flex: 0 0 auto; }
+  .card .ds { font-size: 12px; flex: 0 0 auto; }
   .card .ic { font-size: 21px; }
-  .card .statl { font-size: 10px; grid-template-columns: 50px 1fr; }
+  .card .statl { font-size: 11px; grid-template-columns: 50px 1fr; }
   .pause { grid-template-columns: 1fr 1fr; gap: 12px; }
   .pause .logo { font-size: 30px; }
   .pause .sub { margin-top: 6px !important; }
   .pause .btns { gap: 7px; }
   .pause .btns .btn { font-size: 16px; }
   .statgrid { gap: 5px; margin-top: 6px; }
-  .statgrid div { padding: 3px 6px; font-size: 10px; border-radius: 8px; }
+  .statgrid div { padding: 3px 6px; font-size: 11px; border-radius: 8px; }
   .statgrid b { font-size: 16px; }
   .log { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
-  .log .e { padding: 3px 4px; font-size: 9px; border-width: 2px; border-radius: 10px; }
+  .log .e { padding: 3px 4px; font-size: 11px; border-width: 2px; border-radius: 10px; }
   .log .e .i { font-size: 20px; }
   .log .e .n { font-size: 11px; }
   .board .contract { font-size: 12px; padding: 6px 8px 6px 38px; }
   .board .contract .ic { font-size: 20px; }
-  .board .contract { padding-right: 84px; }
-  .board .contract > div[style] { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); margin: 0 !important; }
   .board .contract .rw { font-size: 12px; }
-  .board > div[style*="flex-direction"] { gap: 6px !important; margin-top: 4px !important; }
+  .board .blist { gap: 6px; margin-top: 4px; }
   .board .dewey { margin-top: 8px !important; }
   .board .dewey .title { font-size: 15px !important; }
   .settings { gap: 6px 10px; font-size: 13px; }
-  .controls { gap: 3px 10px; font-size: 12px; }
-  .controls kbd { border-width: 2px; font-size: 12px; }
+  .controls { gap: 3px 10px; font-size: 13px; }
+  .controls kbd { border-width: 2px; font-size: 13px; }
   .death .big { font-size: 40px; }
   .death .row { margin-top: 10px; }
   .mapwrap { width: min(calc(100dvh - 120px), 86vw); border-width: 3px; }
@@ -397,4 +397,153 @@ body.touch #prompt { font-size: 14px; }
   body.touch #touch .t-run { left: calc(4vw + 124px); bottom: calc(6vh + 58px); }
   body.touch #touch .t-crouch { left: calc(4vw + 124px); bottom: 6vh; }
   body.touch #touch .t-joy { width: 112px; height: 112px; }
+}
+
+
+/* ================================================================== scaling, ads, menus v2 */
+/* ---- proportional UI: the desktop HUD scales with the window (windowed and fullscreen alike) */
+body:not(.touch) #topleft { left: calc(16px * var(--ui)); top: calc(14px * var(--ui)); transform: scale(var(--ui)); transform-origin: top left; }
+body:not(.touch) #compass { top: calc(12px * var(--ui)); width: min(520px, calc(54vw / var(--ui))); transform: translateX(-50%) scale(var(--ui)); transform-origin: top center; }
+body:not(.touch) #region { top: calc(54px * var(--ui)); transform: translateX(-50%) scale(var(--ui)); transform-origin: top center; }
+body:not(.touch) #contracts { right: calc(16px * var(--ui)); top: calc(14px * var(--ui)); width: min(300px, calc(34vw / var(--ui))); transform: scale(var(--ui)); transform-origin: top right; }
+body:not(.touch) #feed { left: calc(16px * var(--ui)); top: calc(140px * var(--ui)); transform: scale(var(--ui)); transform-origin: top left; }
+body:not(.touch) #stats { left: calc(16px * var(--ui)); bottom: calc(16px * var(--ui)); transform: scale(var(--ui)); transform-origin: bottom left; }
+body:not(.touch) #weapon { right: calc(16px * var(--ui)); bottom: calc(16px * var(--ui)); transform: scale(var(--ui)); transform-origin: bottom right; }
+body:not(.touch) #banner { top: max(24%, calc(200px * var(--ui))); transform: translateX(-50%) scale(var(--ui)); transform-origin: top center; }
+body:not(.touch) #banner .b { font-size: clamp(30px, 4vw, 58px); }
+body:not(.touch) #banner.legend .b { font-size: clamp(36px, 5.4vw, 72px); }
+body:not(.touch) #hint { bottom: calc(96px * var(--ui)); transform: translateX(-50%) scale(var(--ui)); transform-origin: bottom center; }
+body:not(.touch) #prompt { top: calc(50% + 70px * var(--ui)); transform: translateX(-50%) scale(var(--ui)); transform-origin: top center; }
+body:not(.touch) #aiminfo { left: calc(50% + 40px * var(--ui)); transform: scale(var(--ui)); transform-origin: top left; }
+body:not(.touch) #hitmarker { transform: scale(var(--ui)); }
+body:not(.touch) #clicktoplay { font-size: calc(clamp(22px, 2.6vw, 34px) * var(--uim)); }
+/* menus grow with big (fullscreen) windows and keep fitting the screen */
+.panel { transform: scale(var(--uim)); max-height: calc(var(--menu-h, 90vh) / var(--uim)); width: min(980px, calc(94vw / var(--uim))); }
+.mapwrap { width: min(calc(74vh / var(--uim)), calc(86vw / var(--uim))); }
+/* small desktop windows (e.g. Chromebooks): keep the HUD readable and uncluttered */
+@media (max-height: 520px) {
+  body:not(.touch) #feed > :nth-child(n+4) { display: none; }
+  body:not(.touch) #feed { top: calc(118px * var(--ui)); }
+  body:not(.touch) #contracts .contract ~ .contract ~ .contract { display: none; }
+  body:not(.touch) #hint { bottom: calc(70px * var(--ui)); }
+}
+
+/* ---- readable minimum text sizes */
+body:not(.touch) .bar { height: 16px; }
+body:not(.touch) .bar label { font-size: 12px; top: -1px; line-height: 14px; }
+body.touch .bar label { font-size: 11px; }
+#level .xp { font-size: 12.5px; }
+#modes { font-size: 12.5px; }
+
+/* ---- custom scrollbars in the wood & paper style */
+.panel::-webkit-scrollbar, .cards::-webkit-scrollbar, .tabs::-webkit-scrollbar { width: 14px; height: 14px; }
+.panel::-webkit-scrollbar-track, .cards::-webkit-scrollbar-track, .tabs::-webkit-scrollbar-track { background: var(--paper-d); border-radius: 10px; box-shadow: inset 0 0 0 2px rgba(42, 26, 14, 0.28); margin: 14px; }
+.panel::-webkit-scrollbar-thumb, .cards::-webkit-scrollbar-thumb, .tabs::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #b07a46, var(--wood) 55%, #55311a); border: 3px solid var(--paper-d); border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(255, 220, 160, 0.35); }
+.cards::-webkit-scrollbar-thumb, .tabs::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #b07a46, var(--wood) 55%, #55311a); }
+.panel::-webkit-scrollbar-thumb:hover, .cards::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, var(--gold), #d99a1a); }
+.panel::-webkit-scrollbar-corner { background: transparent; }
+@supports not selector(::-webkit-scrollbar) {
+  .panel, .cards, .tabs { scrollbar-width: thin; scrollbar-color: var(--wood) var(--paper-d); }
+}
+
+/* ---- rewarded buttons: unmistakable video icon */
+.vid { width: 1.25em; height: 1.25em; vertical-align: -0.25em; margin-right: 3px; flex: none; }
+.vid rect { fill: var(--red); stroke: var(--ink); stroke-width: 1.6; }
+.vid path { fill: #fff; }
+.btn.ad .vid { margin-right: 4px; }
+.btn.ad:disabled .vid rect { fill: #8f8270; }
+.sub .vid { width: 1.1em; height: 1.1em; }
+.bb { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: auto; }
+.card .bb .meta { color: #2f7d1e; }
+.note { background: #ffe9c4; border: 3px solid var(--ink); border-radius: 12px; padding: 6px 10px; font-weight: 800; font-size: 14px; margin: 4px 0 10px; }
+.card.boost .ds { min-height: 2.4em; }
+.meta.trialm { color: var(--red); }
+
+/* ---- video ad: block the whole UI until the ad finishes or fails */
+#adwait { position: fixed; inset: 0; z-index: 60; background: rgba(20, 10, 4, 0.45); display: grid; place-items: center; cursor: progress; }
+#adwait .chip { font-family: var(--title); font-size: 20px; color: var(--gold); padding: 12px 20px 8px; }
+
+/* ---- toasts (work over menus too) */
+.tst { position: fixed; left: 50%; top: calc(12px + var(--sa-t)); transform: translateX(-50%); z-index: 55; background: rgba(30, 18, 10, 0.92); color: #fff; border: 3px solid var(--gold); border-radius: 14px; padding: 8px 16px; font-weight: 800; font-size: 15px; box-shadow: var(--shadow); max-width: 92vw; text-align: center; animation: feedin 0.3s; pointer-events: none; }
+.tst b { color: var(--gold); }
+.tst.out { opacity: 0; transition: opacity 0.4s; }
+#modes .boosts { display: flex; gap: 4px; flex-wrap: wrap; padding: 0; background: none; opacity: 1; }
+#modes .boosts b { padding: 2px 6px; border-radius: 8px; background: #2f9e3a; font-weight: 900; }
+
+/* ---- cinematic bullet cam: no UI at all, nothing cropped */
+body.cine #hud, body.cine #touch, body.cine #clicktoplay, body.cine #scope, body.cine .tst { display: none !important; }
+/* main menu: the living world behind it, no HUD */
+body.intitle #hud, body.intitle #touch, body.intitle #clicktoplay { display: none !important; }
+
+/* ---- in-game banner: menus only, fullscreen only, in its own reserved strip */
+#cg-banner { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); width: 728px; height: 90px; z-index: 35; border-radius: 6px; overflow: hidden; }
+body.has-banner { --menu-h: calc(100vh - 130px); }
+body.has-banner #menu { padding-bottom: 110px; }
+
+/* ---- main menu */
+.titlep { max-width: 760px; text-align: center; }
+.tp-head { display: flex; align-items: center; justify-content: center; gap: 18px; position: relative; }
+.titlep .logo { font-family: var(--title); font-size: clamp(44px, 6vw, 72px); line-height: 0.92; color: var(--gold); transform: rotate(-3deg); }
+.who { position: absolute; right: 0; top: 0; display: flex; align-items: center; gap: 6px; font-weight: 900; font-size: 14px; background: var(--paper-d); border: 2px solid rgba(0, 0, 0, 0.2); border-radius: 22px; padding: 3px 10px 3px 3px; }
+.who img, .who .av { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; display: grid; place-items: center; font-size: 18px; object-fit: cover; }
+.who .btn.small { padding: 3px 8px 1px; font-size: 13px; }
+.titlep > .sub { margin-top: 10px; font-size: 16px; }
+.tp-main { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 8px 0 14px; }
+.btn.play { font-size: 40px; padding: 12px 70px 6px; border-radius: 20px; box-shadow: 0 7px 0 var(--ink); }
+.daily { display: flex; align-items: center; gap: 10px; background: #fff3c4; border: 3px solid var(--ink); border-radius: 14px; padding: 6px 10px; box-shadow: var(--shadow); text-align: left; }
+.daily .gi { font-size: 30px; }
+.daily .dt { display: flex; flex-direction: column; font-weight: 800; font-size: 14px; }
+.daily .dt b { font-family: var(--title); font-weight: 400; font-size: 18px; color: var(--wood); }
+.daily .db { display: flex; gap: 6px; flex-wrap: wrap; }
+.tp-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.tp-row .btn { font-size: 18px; }
+
+/* ---- trophy screen */
+.trophy .tname { font-family: var(--title); font-size: clamp(26px, 3.6vw, 40px); color: var(--wood); margin-top: 8px; }
+.trophy .treward { font-weight: 900; font-size: 20px; margin: 6px 0; }
+.trophy .treward b { color: #2f7d1e; font-family: var(--title); font-weight: 400; font-size: 26px; }
+.shopd .cash { margin-left: auto; font-family: var(--title); font-size: 26px; color: var(--wood); }
+.board .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.blist { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+
+/* ---- touch: keep important UI inside the device safe area (CrazyGames app is edge to edge) */
+body.touch #hud { padding: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); }
+body.touch #topleft { margin-left: var(--sa-l); margin-top: var(--sa-t); }
+body.touch #weapon, body.touch #contracts { margin-right: var(--sa-r); margin-top: var(--sa-t); }
+body.touch #touch .t-joy { margin-left: var(--sa-l); margin-bottom: var(--sa-b); }
+body.touch #touch .t-fire, body.touch #touch .t-pause, body.touch #touch .t-swap, body.touch #touch .t-jump { margin-right: var(--sa-r); }
+
+/* ---- compact screens (phones, Chromebooks): readable sizes, everything reachable */
+@media (max-height: 540px), (max-width: 560px) {
+  .card .ds { font-size: 12px; }
+  .card .statl { font-size: 11px; }
+  .btn.small { font-size: 13px; }
+  .statgrid div { font-size: 11px; }
+  .log .e { font-size: 11px; }
+  .log .e .n { font-size: 12px; }
+  .controls { font-size: 13px; }
+  .controls kbd { font-size: 13px; }
+  .panel .sub { font-size: 13px; }
+  .pause .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pause .btns .btn { font-size: 15px; padding: 6px 8px 3px; }
+  .pause .btns .btn.green { grid-column: 1 / -1; }
+  .note { font-size: 12px; padding: 4px 8px; margin: 2px 0 6px; }
+  .card.boost .ds { min-height: 0; }
+  .titlep .logo { font-size: 34px; }
+  .titlep > .sub { margin-top: 4px; font-size: 13px; }
+  .tp-head { justify-content: flex-start; }
+  .who { font-size: 12px; }
+  .who img, .who .av { width: 24px; height: 24px; font-size: 14px; }
+  .btn.play { font-size: 28px; padding: 8px 44px 4px; }
+  .tp-main { margin: 4px 0 8px; gap: 8px; }
+  .tp-row .btn { font-size: 15px; padding: 6px 12px 3px; }
+  .daily { padding: 4px 8px; }
+  .daily .gi { font-size: 22px; }
+  .daily .dt b { font-size: 15px; }
+  .board .contract { padding-right: 8px; }
+  .board .acts { margin-top: 4px; }
+  .trophy .treward { font-size: 16px; }
+  .trophy .treward b { font-size: 20px; }
+  #adwait .chip { font-size: 15px; }
+  .tst { font-size: 13px; padding: 5px 12px; }
 }

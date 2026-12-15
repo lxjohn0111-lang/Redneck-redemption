@@ -5,6 +5,7 @@ import { WORLD, LAKE, PONDS, PATHS, CAMP, pineMask, oakMask, meadowMask } from '
 import { STANDS, CABIN, DOCK } from '../world/props.js';
 import { audio } from '../audio/audio.js';
 import { SDK } from '../core/sdk.js';
+import { BOOSTS, BOOST_ORDER, VIDEO_ICON, fmtCd, tipAmount, TRIAL_TIME } from '../game/boosts.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 
@@ -25,6 +26,22 @@ export class Menus {
     });
     this.root.addEventListener('mouseover', (e) => { if (e.target.closest('.btn')) audio.ui('hover'); });
     this.mapCanvas = null;
+    // live cooldown / boost timers on reward buttons (updated in place so scroll positions stay put)
+    setInterval(() => this._tick(), 1000);
+  }
+
+  _tick() {
+    if (!this.open) return;
+    const R = this.game.rewards;
+    let rerender = false;
+    this.root.querySelectorAll('[data-cd]').forEach((b) => {
+      const cd = R.cooldown(b.dataset.cd);
+      if (cd <= 0) rerender = true; else b.innerHTML = `${VIDEO_ICON} ${fmtCd(cd)}`;
+    });
+    this.root.querySelectorAll('[data-live]').forEach((m) => {
+      if (!R.active(m.dataset.live)) rerender = true; else m.textContent = R.activeText(m.dataset.live);
+    });
+    if (rerender) this.render();
   }
 
   get isOpen() { return !!this.open; }
@@ -40,12 +57,47 @@ export class Menus {
     this.open = null;
     this.root.classList.add('hidden');
     this.root.innerHTML = '';
+    this.game.syncBanner && this.game.syncBanner();
   }
 
   render() {
     const fn = this['_' + this.open];
+    const prev = this.root.querySelector('.panel');
+    const keep = prev && prev.dataset.screen === this.open ? { top: prev.scrollTop, left: [...prev.querySelectorAll('.cards')].map((c) => c.scrollLeft) } : null;
     this.root.innerHTML = '';
-    if (fn) this.root.appendChild(fn.call(this, this.arg));
+    if (!fn) return;
+    const p = fn.call(this, this.arg);
+    p.dataset.screen = this.open;
+    this.root.appendChild(p);
+    if (keep) {
+      p.scrollTop = keep.top;
+      p.querySelectorAll('.cards').forEach((c, i) => { if (keep.left[i]) c.scrollLeft = keep.left[i]; });
+    }
+    this.game.syncBanner && this.game.syncBanner();
+  }
+
+  /** a rewarded-ad button: clear video icon, cooldown timer after claiming, notice with ad blockers */
+  _rw(id, label, arg = '', big = false) {
+    const cls = `btn ${big ? '' : 'small '}ad`;
+    if (SDK.adblock) return `<button class="${cls}" disabled title="Video rewards are unavailable while an ad blocker is on">${VIDEO_ICON} Ad blocked</button>`;
+    const cd = this.game.rewards.cooldown(id);
+    if (cd > 0) return `<button class="${cls}" disabled data-cd="${id}" title="Available again soon">${VIDEO_ICON} ${fmtCd(cd)}</button>`;
+    return `<button class="${cls}" data-act="rw" data-arg="${id}${arg !== '' ? ':' + arg : ''}" title="Watch a short video ad for this reward">${VIDEO_ICON} ${label}</button>`;
+  }
+
+  _rewarded(id, sub) {
+    const g = this.game, P = g.progress, R = g.rewards;
+    const after = () => { if (this.open) this.render(); };
+    if (BOOSTS[id]) { R.watchBoost(id, after); return; }
+    switch (id) {
+      case 'trial': R.watch('trial', () => g.startTrial(sub), after); break;
+      case 'reroll': R.watch('reroll', () => { P.d.contracts[+sub] = P.makeContract(); P.save(true); g.hud.contractsChanged(); g.hud.toast('🔄 Fresh bounty posted!'); audio.kaching(); }, after); break;
+      case 'bounty2': R.watch('bounty2', () => { const c = P.d.contracts[+sub]; if (c && !c.done && !c.doubled) { c.reward *= 2; c.doubled = true; } P.save(true); g.hud.contractsChanged(); g.hud.toast('💵 Bounty reward doubled!'); audio.kaching(); }, after); break;
+      case 'revive': R.watch('revive', () => g.respawn(true), after); break;
+      case 'daily2': R.watch('daily2', () => { const n = P.claimDaily(2); g.hud.banner('DOUBLE GIFT!', `+${fmtMoney(n)} from Dewey`, 'level', 2.2); audio.fanfare(); }, after); break;
+      case 'trophy2': R.watch('trophy2', () => { const a = this.arg; if (a && !a.doubled) { a.doubled = true; P.addMoney(a.reward); g.hud.toast(`👑 Trophy reward doubled: +${fmtMoney(a.reward)}`); audio.fanfare(true); } }, after); break;
+      default: break;
+    }
   }
 
   _act(act, arg) {
@@ -54,30 +106,31 @@ export class Menus {
       case 'resume': g.resume(); break;
       case 'close': g.closeMenu(); break;
       case 'pause': this.show('pause'); break;
+      case 'title': this.show('title'); break;
+      case 'mainmenu': g.toTitle(); break;
+      case 'play': g.playFromTitle(); break;
+      case 'boosts': this.show('boosts'); break;
+      case 'login': SDK.showAuthPrompt(); break;
+      case 'daily': { const n = P.claimDaily(1); if (n) { g.hud.banner('DAILY GIFT!', `+${fmtMoney(n)} from Dewey`, 'level', 2); audio.kaching(); } this.render(); break; }
+      case 'rw': { const [id, sub] = arg.split(':'); this._rewarded(id, sub); break; }
+      case 'rwbuy': if (g.rewards.buy(arg)) { audio.kaching(); this.render(); } else this._poor(); break;
+      case 'trophyok': g.closeTrophy(); break;
       case 'map': this.show('map'); break;
       case 'log': this.show('log'); break;
       case 'settings': this.show('settings'); break;
       case 'controls': this.show('controls'); break;
       case 'tab': this.shopTab = arg; this.render(); break;
-      case 'buyw': if (P.buyWeapon(arg)) { this._bought(); g.weapons.owned = [...P.d.owned]; g.weapons.equip(arg); g.hud.weaponChanged(g.weapons); } else this._poor(); break;
+      case 'buyw': if (P.buyWeapon(arg)) { this._bought(); g.syncOwned(); g.weapons.equip(arg); g.hud.weaponChanged(g.weapons); this.render(); } else this._poor(); break;
       case 'equip': g.weapons.equip(arg); this.render(); break;
       case 'tier': if (P.buyTier(arg)) { this._bought(); g.weapons.tiers = { ...P.d.tiers }; g.hud.weaponChanged(g.weapons); } else this._poor(); break;
       case 'upg': if (P.buyUpgrade(arg)) { this._bought(); g.applyUpgrades(); } else this._poor(); break;
       case 'scope': if (P.buyScope()) { this._bought(); g.weapons.scopeOwned = true; g.weapons.rebuildModel('rifle'); } else this._poor(); break;
-      case 'lucky':
-        g.rewardedAd('lucky', (ok) => {
-          if (ok) { P.luckyT = 180; g.hud.banner('LUCKY CHARM!', 'Pelts sell for double for 3 minutes', 'level'); audio.fanfare(); }
-          this.render();
-        });
-        break;
-      case 'heal': if (P.spend(25)) { g.player.health = g.player.maxHealth; this._say('Patched ya up good as new!'); this.render(); } else this._poor(); break;
       case 'reroll': {
         const i = +arg;
         if (P.spend(15)) { P.d.contracts[i] = P.makeContract(); P.save(true); g.hud.contractsChanged(); this.render(); } else this._poor();
         break;
       }
       case 'respawn': g.respawn(false); break;
-      case 'respawnad': g.rewardedAd('revive', (ok) => g.respawn(ok)); break;
       case 'set': break;
       default: break;
     }
@@ -86,6 +139,40 @@ export class Menus {
   _bought() { audio.kaching(); this._say(pick(TRADER_LINES.buy)); this.game.traderTalk = 1.6; this.render(); }
   _poor() { audio.ui('error'); this._say(pick(TRADER_LINES.poor)); this.render(); }
   _say(line) { this.deweyLine = line; }
+
+  // ------------------------------------------------------------ main menu (returning players)
+  _userChip() {
+    const u = SDK.user;
+    if (u && u.username) {
+      const img = u.profilePictureUrl ? `<img src="${String(u.profilePictureUrl).replace(/"/g, '')}" alt="" referrerpolicy="no-referrer">` : '<span class="av">🤠</span>';
+      return `<div class="who">${img}<span>${String(u.username).replace(/[<>&"]/g, '')}</span></div>`;
+    }
+    if (SDK.accountsAvailable) return '<div class="who"><span class="av">🤠</span><span>Guest</span><button class="btn small" data-act="login">Log in</button></div>';
+    return '';
+  }
+
+  _title() {
+    const g = this.game, P = g.progress;
+    const p = el('div', 'panel titlep');
+    const daily = P.dailyAvailable
+      ? `<div class="daily"><span class="gi">🎁</span><div class="dt"><b>Daily gift</b><span>${fmtMoney(P.dailyAmount)}${P.d.daily.streak > 0 ? ` · ${P.d.daily.streak + 1}-day streak!` : ''}</span></div>
+          <div class="db"><button class="btn small" data-act="daily">Claim ${fmtMoney(P.dailyAmount)}</button>${this._rw('daily2', `Claim ${fmtMoney(P.dailyAmount * 2)}`)}</div></div>`
+      : '';
+    p.innerHTML = `
+      <div class="tp-head"><div class="logo outlined">${GAME_TITLE.replace(' ', '<br>')}</div>${this._userChip()}</div>
+      <div class="sub">Level ${P.level} · ${P.rank} · ${fmtMoney(P.money)} · ${P.d.legends.length}/${LEGENDARIES.length} legends bagged</div>
+      <div class="tp-main">
+        <button class="btn green play" data-act="play">▶ Play</button>
+        ${daily}
+      </div>
+      <div class="tp-row">
+        <button class="btn" data-act="boosts">🚀 Boosts</button>
+        <button class="btn" data-act="log">📖 Hunting Log</button>
+        <button class="btn" data-act="settings">⚙️ Settings</button>
+        <button class="btn" data-act="controls">🎮 Controls</button>
+      </div>`;
+    return p;
+  }
 
   // ------------------------------------------------------------ pause
   _pause() {
@@ -107,10 +194,12 @@ export class Menus {
         </div>
         <div class="btns">
           <button class="btn green" data-act="resume">▶ Resume Hunt</button>
+          <button class="btn" data-act="boosts">🚀 Boosts</button>
           <button class="btn" data-act="map">🗺️ Map</button>
           <button class="btn" data-act="log">📖 Hunting Log</button>
           <button class="btn" data-act="settings">⚙️ Settings</button>
           <button class="btn" data-act="controls">🎮 Controls</button>
+          <button class="btn" data-act="mainmenu">🏠 Main Menu</button>
         </div>
       </div>`;
     return p;
@@ -118,7 +207,40 @@ export class Menus {
 
   _back(title, sub = '') {
     const p = el('div', 'panel');
-    p.innerHTML = `<button class="close" data-act="${this.game.state === 'paused' ? 'pause' : 'close'}">✕</button><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}`;
+    const st = this.game.state;
+    const to = st === 'paused' ? 'pause' : st === 'title' ? 'title' : 'close';
+    p.innerHTML = `<button class="close" data-act="${to}" aria-label="Back">✕</button><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}`;
+    return p;
+  }
+
+  // ------------------------------------------------------------ boosts (rewarded)
+  _boostCards() {
+    const g = this.game, P = g.progress, R = g.rewards;
+    const cards = el('div', 'cards boosts');
+    for (const id of BOOST_ORDER) {
+      const B = BOOSTS[id];
+      const c = el('div', 'card boost' + (R.active(id) ? ' owned' : ''));
+      const desc = id === 'cash' ? `Dewey slips you ${fmtMoney(tipAmount(P.level))} of walking-around money.` : B.desc;
+      const price = B.price;
+      c.innerHTML = `<div class="ic">${B.icon}</div><div class="nm">${B.name}</div><div class="ds">${desc}</div>
+        <div class="bb">${R.active(id)
+          ? `<div class="meta" data-live="${id}">${R.activeText(id)}</div>`
+          : `${this._rw(id, 'Free')}${price !== null ? `<button class="btn small" data-act="rwbuy" data-arg="${id}" ${P.money < price ? 'disabled' : ''}>Buy $${price}</button>` : ''}`}</div>`;
+      cards.appendChild(c);
+    }
+    return cards;
+  }
+
+  _adNote() {
+    return SDK.adblock
+      ? '<div class="note">🚫 Video rewards are unavailable because an ad blocker was detected. You can still buy boosts with cash!</div>'
+      : '';
+  }
+
+  _boosts() {
+    const p = this._back('Boosts', `Watch a short video ${VIDEO_ICON} for a free boost, or pay with cash. Boosts don't stack and recharge after use.`);
+    p.insertAdjacentHTML('beforeend', this._adNote());
+    p.appendChild(this._boostCards());
     return p;
   }
 
@@ -128,13 +250,20 @@ export class Menus {
     const p = el('div', 'panel');
     const line = this.deweyLine || pick(TRADER_LINES.greet);
     this.deweyLine = null;
-    const tabs = [['weapons', '🔫 Guns'], ['upgrades', '🛠️ Upgrades'], ['gear', '🎒 Gear & Specials']];
-    p.innerHTML = `<button class="close" data-act="close">✕</button>
+    const tabs = [['weapons', '🔫 Guns'], ['upgrades', '🛠️ Upgrades'], ['boosts', '🚀 Boosts'], ['gear', '🎒 Gear']];
+    const price = (n) => P.d.haggle ? `<s>$${n}</s> $${P.priceOf(n)}` : `$${n}`;
+    p.innerHTML = `<button class="close" data-act="close" aria-label="Close">✕</button>
       <h1>Dewey's Jerky Wagon</h1>
-      <div class="dewey shopd"><div class="face">🧔</div><div class="say">"${line}"</div><div style="margin-left:auto;font-family:var(--title);font-size:26px;color:var(--wood)">${fmtMoney(P.money)}</div></div>
+      <div class="dewey shopd"><div class="face">🧔</div><div class="say">"${P.d.haggle ? 'Alright, alright... half price on your next one. Don\'t tell nobody!' : line}"</div><div class="cash">${fmtMoney(P.money)}</div></div>
       <div class="tabs">${tabs.map(([k, n]) => `<button data-act="tab" data-arg="${k}" class="${this.shopTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    if (this.shopTab === 'boosts') {
+      p.insertAdjacentHTML('beforeend', this._adNote());
+      p.appendChild(this._boostCards());
+      return p;
+    }
     const cards = el('div', 'cards');
     if (this.shopTab === 'weapons') {
+      const trial = g.trial;
       for (const id of WEAPON_ORDER) {
         const W = WEAPONS[id];
         const owned = P.d.owned.includes(id);
@@ -143,15 +272,18 @@ export class Menus {
         const tp = P.tierPrice(id);
         const c = el('div', 'card' + (owned ? ' owned' : '') + (locked ? ' locked' : ''));
         const bar = (v, max) => `<span><i style="width:${clamp(v / max, 0.05, 1) * 100}%"></i></span>`;
+        const trialing = trial && trial.id === id;
+        const tryBtn = !owned && !trialing && !trial ? this._rw('trial', `Try ${TRIAL_TIME / 60} min`, id) : '';
         c.innerHTML = `<div class="ic">${['🎯', '🤠', '💥', '🏹', '✨', '🔭', '🔥'][WEAPON_ORDER.indexOf(id)]}</div>
           <div class="nm">${W.name}</div>
           <div class="ds">${W.desc}</div>
           <div class="statl"><b>Damage</b>${bar(W.dmg * (W.pellets || 1) * (1 + tier * 0.15), 200)}<b>Fire rate</b>${bar(1 / (W.interval + (W.cycle || 0)), 13)}<b>Range</b>${bar(W.range, 650)}<b>Stealth</b>${bar(180 - W.noise, 175)}</div>
           ${owned ? `<div class="meta">Tier: ${WEAPON_TIER_NAMES[tier]}</div><div class="pips">${[1, 2, 3].map((i) => `<i class="${i <= tier ? 'on' : ''}"></i>`).join('')}</div>` : ''}
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${trialing ? `<div class="meta trialm">🔫 On loan from Dewey · ${fmtCd(trial.t)} left</div>` : ''}
+          <div class="bb">
           ${owned
-            ? `<button class="btn small blue" data-act="equip" data-arg="${id}" ${g.weapons.current === id ? 'disabled' : ''}>${g.weapons.current === id ? 'Equipped' : 'Equip'}</button>${tp !== null ? `<button class="btn small" data-act="tier" data-arg="${id}" ${P.money < tp ? 'disabled' : ''}>Upgrade $${tp}</button>` : '<span class="meta">Fully upgraded!</span>'}`
-            : locked ? `<button class="btn small gray" disabled>🔒 Level ${W.level}</button>` : `<button class="btn small green" data-act="buyw" data-arg="${id}" ${P.money < W.price ? 'disabled' : ''}>Buy $${W.price}</button>`}
+            ? `<button class="btn small blue" data-act="equip" data-arg="${id}" ${g.weapons.current === id ? 'disabled' : ''}>${g.weapons.current === id ? 'Equipped' : 'Equip'}</button>${tp !== null ? `<button class="btn small" data-act="tier" data-arg="${id}" ${P.money < P.priceOf(tp) ? 'disabled' : ''}>Upgrade ${price(tp)}</button>` : '<span class="meta">Fully upgraded!</span>'}`
+            : locked ? `<button class="btn small gray" disabled>🔒 Level ${W.level}</button>${tryBtn}` : `<button class="btn small green" data-act="buyw" data-arg="${id}" ${P.money < P.priceOf(W.price) ? 'disabled' : ''}>Buy ${price(W.price)}</button>${tryBtn}`}
           </div>`;
         cards.appendChild(c);
       }
@@ -160,26 +292,18 @@ export class Menus {
         const cur = P.d.upgrades[k] || 0;
         const max = cur >= U.values.length - 1;
         const needLv = max ? 0 : U.level[cur + 1];
-        const price = max ? 0 : U.prices[cur + 1];
+        const cost = max ? 0 : U.prices[cur + 1];
         const c = el('div', 'card' + (max ? ' owned' : ''));
         c.innerHTML = `<div class="ic">${U.icon}</div><div class="nm">${U.name}</div><div class="ds">${U.desc}</div>
           <div class="pips">${[1, 2, 3].map((i) => `<i class="${i <= cur ? 'on' : ''}"></i>`).join('')}</div>
-          ${max ? '<div class="meta">Maxed out!</div>' : P.level < needLv ? `<button class="btn small gray" disabled>🔒 Level ${needLv}</button>` : `<button class="btn small green" data-act="upg" data-arg="${k}" ${P.money < price ? 'disabled' : ''}>Buy $${price}</button>`}`;
+          ${max ? '<div class="meta">Maxed out!</div>' : P.level < needLv ? `<button class="btn small gray" disabled>🔒 Level ${needLv}</button>` : `<button class="btn small green" data-act="upg" data-arg="${k}" ${P.money < P.priceOf(cost) ? 'disabled' : ''}>Buy ${price(cost)}</button>`}`;
         cards.appendChild(c);
       }
     } else {
       const scope = el('div', 'card' + (P.d.scope ? ' owned' : ''));
       scope.innerHTML = `<div class="ic">🔭</div><div class="nm">Rifle Scope</div><div class="ds">Mounts a 4x scope on Ol' Reliable. Long shots made easy.</div>
-        ${P.d.scope ? '<div class="meta">Installed!</div>' : P.level < SCOPE_LEVEL ? `<button class="btn small gray" disabled>🔒 Level ${SCOPE_LEVEL}</button>` : `<button class="btn small green" data-act="scope" ${P.money < SCOPE_PRICE ? 'disabled' : ''}>Buy $${SCOPE_PRICE}</button>`}`;
+        ${P.d.scope ? '<div class="meta">Installed!</div>' : P.level < SCOPE_LEVEL ? `<button class="btn small gray" disabled>🔒 Level ${SCOPE_LEVEL}</button>` : `<button class="btn small green" data-act="scope" ${P.money < P.priceOf(SCOPE_PRICE) ? 'disabled' : ''}>Buy ${price(SCOPE_PRICE)}</button>`}`;
       cards.appendChild(scope);
-      const lucky = el('div', 'card');
-      lucky.innerHTML = `<div class="ic">🍀</div><div class="nm">Lucky Charm</div><div class="ds">Watch a short ad and every pelt sells for DOUBLE for 3 minutes!</div>
-        ${P.luckyT > 0 ? `<div class="meta">Active: ${Math.ceil(P.luckyT)}s left</div>` : '<button class="btn small blue" data-act="lucky">📺 Watch Ad</button>'}`;
-      cards.appendChild(lucky);
-      const heal = el('div', 'card');
-      heal.innerHTML = `<div class="ic">🩹</div><div class="nm">Dewey's Liniment</div><div class="ds">Smells awful. Heals you right up.</div>
-        <button class="btn small green" data-act="heal" ${g.player.health >= g.player.maxHealth ? 'disabled' : ''}>Buy $25</button>`;
-      cards.appendChild(heal);
       const jerky = el('div', 'card');
       jerky.innerHTML = `<div class="ic">🥩</div><div class="nm">Famous Jerky</div><div class="ds">Not for sale. Dewey eats it all himself.</div><button class="btn small gray" disabled>Sold out</button>`;
       cards.appendChild(jerky);
@@ -191,15 +315,14 @@ export class Menus {
   // ------------------------------------------------------------ bounty board
   _board() {
     const g = this.game, P = g.progress;
-    const p = this._back('Bounty Board', 'Complete bounties for big payouts. Don\'t like one? Swap it for $15.');
+    const p = this._back('Bounty Board', 'Complete bounties for big payouts. Don\'t like one? Swap it.');
     p.classList.add('board');
-    const list = el('div');
-    list.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-top:8px';
+    const list = el('div', 'blist');
     P.d.contracts.forEach((c, i) => {
       const e = el('div', 'contract' + (c.done ? ' done' : ''));
-      e.innerHTML = `<span class="ic">${P.contractIcon(c)}</span><span class="rw">$${c.reward} · ${c.xp} XP</span><b>${P.contractText(c)}</b> — ${c.count}/${c.need}
+      e.innerHTML = `<span class="ic">${P.contractIcon(c)}</span><span class="rw">$${c.reward}${c.doubled ? ' ×2' : ''} · ${c.xp} XP</span><b>${P.contractText(c)}</b> — ${c.count}/${c.need}
         <div class="pb"><i style="width:${(c.count / c.need) * 100}%"></i></div>
-        ${c.done ? '' : `<div style="margin-top:6px"><button class="btn small" data-act="reroll" data-arg="${i}" ${P.money < 15 ? 'disabled' : ''}>Swap $15</button></div>`}`;
+        ${c.done ? '' : `<div class="acts"><button class="btn small" data-act="reroll" data-arg="${i}" ${P.money < 15 ? 'disabled' : ''}>Swap $15</button>${this._rw('reroll', 'Swap', i)}${c.doubled ? '' : this._rw('bounty2', 'Double reward', i)}</div>`}`;
       list.appendChild(e);
     });
     p.appendChild(list);
@@ -214,17 +337,35 @@ export class Menus {
     return p;
   }
 
+  // ------------------------------------------------------------ legendary trophy (mission complete)
+  _trophy(arg) {
+    const P = this.game.progress;
+    const p = el('div', 'panel death trophy');
+    p.innerHTML = `<div class="big outlined" style="color:var(--gold)">Legend Bagged!</div>
+      <div class="tname">👑 ${arg.name}</div>
+      <div class="sub" style="margin-top:4px;font-size:18px">${arg.title}</div>
+      <div class="treward">Trophy reward: <b>${fmtMoney(arg.reward)}</b>${arg.doubled ? ' <b>×2!</b>' : ''}</div>
+      <div class="sub">${P.d.legends.length} of ${LEGENDARIES.length} legends bagged${P.nextLockedLegendary() ? ` · next legend at Level ${P.nextLockedLegendary().level}` : ''}</div>
+      <div class="row">
+        <button class="btn" data-act="trophyok">Continue hunting</button>
+        ${arg.doubled ? '' : this._rw('trophy2', `Double it (+${fmtMoney(arg.reward)})`, '', true)}
+      </div>`;
+    return p;
+  }
+
   // ------------------------------------------------------------ death
   _death(arg) {
     const g = this.game;
     const pen = g.progress.deathPenalty();
+    // the keep-your-cash video is a special offer: not on every knock-out (cooldown hides it)
+    const offer = pen > 0 && !SDK.adblock && g.rewards.cooldown('revive') <= 0;
     const p = el('div', 'panel death');
-    p.innerHTML = `<div class="big outlined">${pick(['Mauled!', 'Knocked Out!', 'Down for the Count!'])}</div>
+    p.innerHTML = `<div class="big outlined">${arg && arg.title ? arg.title : 'Knocked Out!'}</div>
       <div class="sub" style="margin-top:10px;font-size:18px">${arg && arg.by ? `A ${arg.by} got the better of you.` : 'The wilderness won this round.'} Dewey dragged you back to camp.</div>
       ${pen > 0 ? `<div style="font-weight:900;font-size:18px;margin-top:6px">Doc's bill: <span style="color:var(--red)">-${fmtMoney(pen)}</span></div>` : ''}
       <div class="row">
-        ${pen > 0 ? '<button class="btn blue" data-act="respawnad">📺 Watch ad — keep your cash</button>' : ''}
-        <button class="btn green" data-act="respawn">Back to camp${pen > 0 ? ` (-${fmtMoney(pen)})` : ''}</button>
+        <button class="btn" data-act="respawn">Back to camp${pen > 0 ? ` (-${fmtMoney(pen)})` : ''}</button>
+        ${offer ? this._rw('revive', 'Keep your cash', '', true) : ''}
       </div>`;
     return p;
   }
@@ -375,8 +516,8 @@ export class Menus {
     const touch = this.game.input.isTouch;
     const p = this._back('Controls');
     const rows = touch
-      ? [['Left stick', 'Move'], ['Drag right side', 'Look'], ['FIRE', 'Shoot (hold to draw bow)'], ['AIM', 'Toggle aim'], ['E', 'Interact / hold to harvest'], ['R', 'Reload'], ['⇄', 'Switch weapon'], ['EYE', 'Hunter Sense'], ['SLOW', 'Focus slow-motion'], ['RUN / ⇩', 'Sprint / crouch']]
-      : [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Shoot (hold to draw bow)'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['C / Ctrl', 'Crouch (sneak!)'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Interact · hold to harvest'], ['1 – 7 / wheel', 'Switch weapon'], ['V', 'Hunter Sense'], ['Q', 'Focus (slow-motion)'], ['M', 'Map'], ['Esc', 'Pause']];
+      ? [['Left stick', 'Move'], ['Drag right side', 'Look'], ['FIRE', 'Shoot (hold to draw bow)'], ['AIM', 'Toggle aim'], ['E', 'Interact / hold to harvest'], ['R', 'Reload'], ['⇄', 'Switch weapon'], ['EYE', 'Hunter Sense'], ['SLOW', 'Focus slow-motion'], ['RUN / ⇩', 'Sprint / crouch'], ['II', 'Pause menu']]
+      : [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Shoot (hold to draw bow)'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['C', 'Crouch (sneak!)'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Interact · hold to harvest'], ['1 – 7 / wheel', 'Switch weapon'], ['V', 'Hunter Sense'], ['Q', 'Focus (slow-motion)'], ['M', 'Map'], ['P / Tab', 'Pause menu']];
     const c = el('div', 'controls');
     c.innerHTML = rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
     p.appendChild(c);

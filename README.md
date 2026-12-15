@@ -2,7 +2,7 @@
 
 A bright, low-poly, first-person hunting game for the browser, built for **CrazyGames** with the CrazyGames SDK v3 integrated.
 
-You hunt googly-eyed critters across a stylized valley, sell their pelts to Uncle Dewey at his Jerky Wagon, and track down six legendary animals. The game drops you straight into play after loading. Menus only appear when you pause, die, or talk to Dewey.
+You hunt googly-eyed critters across a stylized valley, sell their pelts to Uncle Dewey at his Jerky Wagon, and track down six legendary animals. First-time players drop straight into play after loading; returning players land on the Main Menu. Other menus appear when you pause, die, or talk to Dewey.
 
 > The title is a single constant: `GAME_TITLE` in `src/game/data.js` (also change the `<title>` in `index.html`).
 
@@ -38,7 +38,7 @@ You hunt googly-eyed critters across a stylized valley, sell their pelts to Uncl
 | Left click | Shoot (hold to draw the bow) |
 | Right click | Aim down sights |
 | Shift | Sprint |
-| C / Ctrl | Crouch |
+| C | Crouch |
 | Space | Jump |
 | R | Reload |
 | E | Interact / hold to harvest |
@@ -46,7 +46,7 @@ You hunt googly-eyed critters across a stylized valley, sell their pelts to Uncl
 | V | Hunter Sense |
 | Q | Focus (slow motion) |
 | M | Map |
-| Esc | Pause |
+| P / Tab | Pause menu (Esc is left to the browser: release mouse / exit fullscreen) |
 
 Touch devices get a virtual stick, drag-to-look and on-screen buttons automatically.
 
@@ -59,7 +59,8 @@ npm run dev        # http://localhost:5173
 
 Optional URL parameters:
 - `?q=low|medium|high` forces a graphics quality.
-- `?autoplay=1` skips the click-to-start prompt; it is used by the automated tests in `dev/`.
+- `?autoplay=1` skips the click-to-start prompt (and midgame ads); it is used by the automated tests in `dev/`.
+- `?title` opens the Main Menu even on a first visit.
 
 ## Build and upload to CrazyGames
 
@@ -76,14 +77,16 @@ This builds the game and packs it into **one self-contained `index.html`**, with
 Re-record the videos with `node dev/record-video.cjs <w> <h> <out.mp4> [seconds] [fps]` while `npm run preview` is running.
 
 The SDK is loaded by the `<script>` tag in `index.html`, and `src/core/sdk.js` wraps it:
-- loading start/stop, and gameplay start/stop on play, pause, menus and death
-- `happytime` on level-ups and legendary kills
-- midgame ads on respawn, after leaving the shop and after resting, at most once every 3 minutes and never in the first 2.5 minutes
-- rewarded ads: keep your cash on death, and the Lucky Charm (double pelt value)
-- the **data module** for saves (cloud for signed-in players, SDK-managed for guests); saves are flushed on pause, tab hide and page close
-- the mute-audio setting
+- loading start/stop; gameplay start/stop from one per-frame check (start only while the player is in control; stop for menus, main menu, death, ads, resting and the bullet cam)
+- `happytime` on level-ups and legendary kills, `reportGameCompletedPercentage` (legendaries bagged) and `setGameContext`
+- midgame ads only at natural breaks: Play from the Main Menu, Back to camp, waking up after resting, and finishing a legendary hunt. There is no own timer (CrazyGames paces them), none during the tutorial, none on navigation buttons
+- 18 rewarded placements (`src/game/boosts.js`): 12 boosts plus weapon test-drive, bounty swap, double bounty, keep-your-cash revive, double daily gift and double trophy reward. Each has a video icon and its own cooldown, and none stack
+- one 728x90 banner on menu screens, desktop fullscreen only (`syncBanner` in `src/main.js`)
+- the **data module** for saves (cloud for signed-in players, SDK-managed for guests); read at boot and on auth change, written only when the save changed
+- the user module (username/avatar on the Main Menu, Log in button, auth listener)
+- the mute-audio setting, which overrides in-game volume; audio is hard-muted from adStarted to adFinished/adError
 
-Outside CrazyGames (local dev or another host) the wrapper falls back gracefully. Rewarded ads succeed instantly, midgame ads are skipped, and saves go to localStorage.
+Outside CrazyGames (local dev or another host) the wrapper falls back gracefully. Rewarded ads succeed after a short delay, midgame ads are skipped, banners are not shown, and saves go to localStorage.
 
 ## Project layout
 

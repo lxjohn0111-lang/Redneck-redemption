@@ -201,10 +201,26 @@ export function mergeVerticesSimple(g, tol = 1e-4) {
 export function lumpify(g, amount = 0.1, freq = 1.5, seed = 0) {
   if (!g.attributes.normal) g.computeVertexNormals();
   const p = g.attributes.position, n = g.attributes.normal;
+  // Vertices that share a position (non-indexed/flat-shaded meshes, UV seams, cap rims)
+  // must move together along ONE averaged normal, otherwise the surface tears open.
+  const acc = new Map();
+  const keys = new Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const k = `${Math.round(p.getX(i) * 1e4)}_${Math.round(p.getY(i) * 1e4)}_${Math.round(p.getZ(i) * 1e4)}`;
+    keys[i] = k;
+    let a = acc.get(k);
+    if (!a) { a = [0, 0, 0]; acc.set(k, a); }
+    a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i);
+  }
+  for (const a of acc.values()) {
+    const l = Math.hypot(a[0], a[1], a[2]) || 1;
+    a[0] /= l; a[1] /= l; a[2] /= l;
+  }
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const a = acc.get(keys[i]);
     const d = noise.noise(x * freq + seed * 13.1, z * freq + y * freq * 0.7 - seed * 7.7) * amount;
-    p.setXYZ(i, x + n.getX(i) * d, y + n.getY(i) * d, z + n.getZ(i) * d);
+    p.setXYZ(i, x + a[0] * d, y + a[1] * d, z + a[2] * d);
   }
   g.computeVertexNormals();
   return g;
@@ -271,7 +287,7 @@ export class PartBuilder {
     const g = prep(geo.index ? geo.clone() : geo.clone(), !!t.keepUV);
     xform(g, t.pos, t.rot, t.scale);
     if (t.matrix) g.applyMatrix4(t.matrix);
-    if (t.flat) { const ng = g.toNonIndexed(); ng.computeVertexNormals(); prep(ng); this._finish(ng, color, t); return ng; }
+    if (t.flat) { const ng = g.index ? g.toNonIndexed() : g; ng.computeVertexNormals(); prep(ng); this._finish(ng, color, t); return ng; }
     this._finish(g, color, t);
     return g;
   }

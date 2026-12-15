@@ -75,8 +75,11 @@ export class Audio {
 
   _applyGain() {
     if (!this.ctx) return;
-    const m = this.muted || this.adMuted ? 0 : this.vol.master;
-    this.master.gain.setTargetAtTime(m, this.ctx.currentTime, 0.05);
+    const g = this.master.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t);
+    // muted (CrazyGames setting) or an ad is playing: silence immediately, no fade tail
+    if (this.muted || this.adMuted) g.setValueAtTime(0, t);
+    else { g.setValueAtTime(g.value, t); g.setTargetAtTime(this.vol.master, t, 0.05); }
     this.music.gain.value = this.vol.music;
     this.amb.gain.value = this.vol.amb;
     this.sfx.gain.value = this.vol.sfx;

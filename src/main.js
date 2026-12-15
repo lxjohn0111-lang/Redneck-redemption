@@ -20,7 +20,8 @@ import { AnimalManager } from './game/animals.js';
 import { Progress } from './game/progression.js';
 import { HUD } from './ui/hud.js';
 import { Menus } from './ui/menus.js';
-import { GAME_TITLE, SPECIES, UPGRADES, TRADER_LINES } from './game/data.js';
+import { GAME_TITLE, SPECIES, UPGRADES, TRADER_LINES, WEAPONS, LEGENDARIES } from './game/data.js';
+import { Rewards, TRIAL_TIME } from './game/boosts.js';
 import { clamp, damp, lerp, smoothstep, pick, nextFrame, fmtMoney, wrapAngle, rand } from './core/util.js';
 
 const TIPS = [
@@ -51,7 +52,9 @@ class Game {
     this.inCamp = true;
     this.aimAnimal = null;
     this.started = false;
-    this.lastAdT = -1e9;
+    this.adBusy = false; // a video ad is being requested or is playing: everything waits
+    this.trial = null; // { id, t } weapon on loan (rewarded)
+    this.titleT = 0;
     this.realTime = 0;
     this.beeSwarm = 0;
     this.restFade = 0;
@@ -73,6 +76,7 @@ class Game {
 
     await SDK.init();
     SDK.loadingStart();
+    // the CrazyGames mute setting always wins over in-game volume
     audio.setMuted(!!SDK.settings.muteAudio);
     SDK.onSettings((s) => audio.setMuted(!!s.muteAudio));
     try { await Promise.race([document.fonts.load('40px "Luckiest Guy"'), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* ignore */ }
@@ -82,7 +86,10 @@ class Game {
     await this.progress.load();
     const S = this.progress.d.settings;
     const params = new URLSearchParams(location.search);
-    this.input = new Input(document.getElementById('game'));
+    this.params = params;
+    // CrazyGames device detection decides touch controls when available (touchscreen laptops stay on mouse)
+    const dev = SDK.deviceType;
+    this.input = new Input(document.getElementById('game'), dev ? dev !== 'desktop' : undefined);
     if (this.input.isTouch) document.body.classList.add('touch');
     let q = params.get('q') || S.quality;
     if (q === 'auto') q = this.input.isTouch ? 'low' : 'medium';
@@ -123,7 +130,13 @@ class Game {
     this.weapons.tiers = { ...this.progress.d.tiers };
     this.weapons.scopeOwned = this.progress.d.scope;
     this.hud = new HUD(this);
+    this.rewards = new Rewards(this);
     this.menus = new Menus(this);
+    this.bannerEl = document.createElement('div');
+    this.bannerEl.id = 'cg-banner';
+    this.bannerEl.className = 'hidden';
+    document.body.appendChild(this.bannerEl);
+    SDK.onAuth((user) => this._onAuth(user));
     this.weapons.equip(this.weapons.owned.includes(this.progress.d.equipped) ? this.progress.d.equipped : 'rifle', true);
     this.applyUpgrades();
     this.applySettings();
@@ -143,20 +156,33 @@ class Game {
     clearInterval(tipTimer);
 
     SDK.loadingStop();
-    this.state = 'play';
     this._wireInput();
     const L = document.getElementById('loading');
     L.classList.add('fade');
     setTimeout(() => L.remove(), 700);
-    this.hud.setCTA(true, this.input.isTouch ? 'Tap to start hunting!' : 'Click to start hunting!');
+    SDK.reportCompletion((this.progress.d.legends.length / LEGENDARIES.length) * 100);
+    this._context();
+    if ((this.progress.returning || params.has('title')) && !params.has('autoplay')) {
+      // returning players land on the main menu
+      this.toTitle();
+    } else {
+      // first-time players land straight in the hunt (one click/tap to grab the mouse)
+      this.state = 'play';
+      this.hud.setCTA(true, this.input.isTouch ? 'Tap to start hunting!' : 'Click to start hunting!');
+    }
     if (params.has('autoplay')) { this.input.locked = true; this.hud.setCTA(false); this.started = true; this._firstStart(); }
     this.last = performance.now();
     requestAnimationFrame((t) => this._loop(t));
     window.__game = this;
+    window.__audio = audio;
     window.__ready = true;
   }
 
   _resize() {
+    // UI scales with the window so it stays proportional windowed and fullscreen (1280x720 = 1)
+    const ui = this.input.isTouch ? 1 : clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.86, 2.2);
+    document.documentElement.style.setProperty('--ui', ui.toFixed(3));
+    this.syncBanner();
     this.renderer.resize();
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
@@ -168,44 +194,52 @@ class Game {
     const canvas = document.getElementById('game');
     const start = () => {
       audio.init();
-      if (this.state === 'play' && !I.locked) I.lock();
+      if (this.state === 'play' && !I.locked && !this.adBusy) I.lock();
     };
     canvas.addEventListener('click', start);
     this.hud.cta.addEventListener('click', start);
     // on touch, a tap anywhere (the control overlay covers the canvas) starts the hunt
     if (I.isTouch) window.addEventListener('touchstart', () => { if (!I.locked && this.state === 'play') start(); }, { passive: true, capture: true });
+    // iOS can suspend audio when the app is backgrounded: resume it on the next tap
+    window.addEventListener('touchend', () => audio.init(), { passive: true });
     I.onLockChange = (locked) => {
+      if (locked && this.adBusy) {
+        // the lock request (made inside the click) was granted after the ad began: give the mouse back to the ad
+        this.expectUnlock = true; I.unlock(); return;
+      }
       if (locked) {
         this.hud.setCTA(false);
         // a menu was opened while the lock request was still in flight: keep the menu, release the mouse
-        if (this.state === 'paused' || this.state === 'menu' || this.state === 'dead') { this.expectUnlock = true; I.unlock(); return; }
-        if (this.state === 'play') {
-          SDK.gameplayStart();
-          if (!this.started) { this.started = true; this._firstStart(); }
-        }
-      } else if (this.state === 'play' && !this.expectUnlock) {
+        if (this.state !== 'play') { this.expectUnlock = true; I.unlock(); return; }
+        if (!this.started) { this.started = true; this._firstStart(); }
+      } else if (this.state === 'play' && !this.expectUnlock && !this.adBusy) {
         this.pause();
       }
       this.expectUnlock = false;
     };
     document.addEventListener('pointerlockerror', () => {
-      if (this.state === 'play' && !I.locked) this.hud.setCTA(true, 'Click to continue');
+      if (this.state === 'play' && !I.locked && !this.adBusy) this.hud.setCTA(true, this.started ? 'Click to continue' : 'Click to start hunting!');
     });
-    // flush any pending save when the tab hides or closes (mobile browsers may kill it right after)
+    // flush a pending save when the tab hides or closes (mobile browsers may kill it right after)
     const flush = () => { try { if (this.progress && this.progress.dirty) this.progress._write(); } catch (e) { /* ignore */ } };
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.state === 'play' && this.started) { this.expectUnlock = true; I.unlock(); this.pause(); }
+      if (document.hidden && this.state === 'play' && this.started && !this.adBusy) { this.expectUnlock = true; I.unlock(); this.pause(); }
     });
+    document.addEventListener('fullscreenchange', () => this.syncBanner());
+    // Esc is left to the browser (it exits fullscreen / releases the mouse). The pause key is P or Tab.
     window.addEventListener('keydown', (e) => {
-      // free-look has no browser lock to release, so Esc pauses directly
-      if (e.code === 'Escape' && I.freeLook && I.locked && this.state === 'play') { this.expectUnlock = true; I.unlock(); this.pause(); return; }
-      if (e.code === 'Escape' && this.menus.isOpen) {
-        if (this.state === 'menu') this.closeMenu();
-        else if (this.state === 'paused' && this.menus.open !== 'pause') this.menus.show('pause');
+      if (e.repeat || this.adBusy) return;
+      const k = e.code;
+      if (k === 'KeyP' || k === 'Tab') {
+        if (this.state === 'play' && this.started && I.locked) { this.expectUnlock = true; I.unlock(); this.pause(); }
+        else if (this.state === 'paused') { if (this.menus.open === 'pause') this.resume(); else this.menus.show('pause'); }
+        else if (this.state === 'menu' && this.menus.open !== 'trophy') this.closeMenu();
+      } else if (k === 'KeyM') {
+        if (this.state === 'play' && I.locked && !this.bulletCam) this.openMenu('map');
+        else if (this.state === 'menu' && this.menus.open === 'map') this.closeMenu();
       }
-      if (e.code === 'KeyM' && this.state === 'play' && I.locked) this.openMenu('map');
     });
   }
 
@@ -220,13 +254,16 @@ class Game {
     audio.musicTimer = 90;
   }
 
+  get senseOn() { return this.senseActive || this.progress.buffs.hound > 0; }
+  get senseRange() { return this.progress.buffs.hound > 0 ? Math.max(300, this.senseRadius) : this.senseRadius; }
+
   // ---------------------------------------------------------------- state changes
+  // gameplayStart/Stop are driven by one per-frame check (_syncGameplay), never ad hoc
   pause() {
     if (this.state !== 'play') return;
     this.state = 'paused';
     this.harvesting = false;
     if (this.progress.dirty) this.progress._write();
-    SDK.gameplayStop();
     this.menus.show('pause');
     this.hud.setCTA(false);
   }
@@ -244,7 +281,6 @@ class Game {
     this.harvesting = false;
     this.expectUnlock = true;
     this.input.unlock();
-    SDK.gameplayStop();
     this.menus.show(name, arg);
     audio.ui('open');
   }
@@ -255,7 +291,28 @@ class Game {
     this.state = 'play';
     this.input.lock();
     if (!this.input.isTouch && !this.input.locked) this.hud.setCTA(true, 'Click to continue');
-    if (wasShop) { this.traderTalk = 1.2; this.maybeMidgameAd('shop'); }
+    if (wasShop) this.traderTalk = 1.2;
+  }
+
+  /** main menu (returning players land here; also reachable from the pause menu) */
+  toTitle() {
+    this.state = 'title';
+    this.harvesting = false;
+    this.hud.setCTA(false);
+    if (this.input.locked) { this.expectUnlock = true; this.input.unlock(); }
+    if (this.progress.dirty) this.progress._write();
+    this.titleT = 0;
+    this.titleYaw0 = this.player.yaw;
+    this.menus.show('title');
+  }
+
+  playFromTitle() {
+    this.menus.hide();
+    this.state = 'play';
+    audio.init();
+    this.input.lock(); // inside the click, so the browser grants the mouse
+    if (!this.input.isTouch && !this.input.locked) this.hud.setCTA(true, this.started ? 'Click to continue' : 'Click to start hunting!');
+    this.adBreak('start');
   }
 
   onPlayerDeath(by) {
@@ -263,17 +320,18 @@ class Game {
     this.focusActive = false;
     this.harvesting = false;
     this.progress.d.stats.deaths++;
+    this.progress.save();
     this.expectUnlock = true;
     this.input.unlock();
-    SDK.gameplayStop();
-    setTimeout(() => this.menus.show('death', { by: this.lastAttacker }), 900);
+    setTimeout(() => this.menus.show('death', { by: this.lastAttacker, title: pick(['Mauled!', 'Knocked Out!', 'Down for the Count!']) }), 900);
   }
 
   respawn(keepCash) {
+    if (this.state !== 'dead') return;
     if (!keepCash) {
       const pen = this.progress.deathPenalty();
       if (pen > 0) this.progress.spend(pen);
-    }
+    } else this.hud.toast('🚑 Dewey covered the doc\'s bill. Your cash is safe!');
     this.menus.hide();
     this.player.spawn(4, 9, 0.62);
     this.renderer.params.damage = 0;
@@ -281,26 +339,150 @@ class Game {
     for (const a of this.animals.list) { if (a.state === 'charge' || a.state === 'attack' || a.state === 'roar' || a.state === 'retreat') { a.state = 'flee'; a.stateT = 4; a.provoked = false; a.threat.copy(a.pos).add(new THREE.Vector3(1, 0, 1)); } a.awareness = 0; }
     this.state = 'play';
     this.input.lock();
-    if (!this.input.isTouch) this.hud.setCTA(true, 'Click to continue');
-    if (!keepCash) this.maybeMidgameAd('respawn');
+    if (!this.input.isTouch && !this.input.locked) this.hud.setCTA(true, 'Click to continue');
+    // restarting is a natural break, unless the player just watched a video to keep their cash
+    if (!keepCash) this.adBreak('respawn');
+  }
+
+  closeTrophy() {
+    const doubled = this.menus.arg && this.menus.arg.doubled;
+    this.closeMenu();
+    if (!doubled) this.adBreak('legend'); // mission complete = natural break (never chained after a rewarded)
   }
 
   // ---------------------------------------------------------------- ads
-  maybeMidgameAd(reason) {
-    if (this.realTime - this.lastAdT < 180 || this.progress.d.stats.playTime < 150) return;
-    this.lastAdT = this.realTime;
-    const prev = this.state;
-    SDK.requestAd('midgame', {
-      onStart: () => { audio.setAdMuted(true); this.adPlaying = true; SDK.gameplayStop(); },
-      onEnd: () => { audio.setAdMuted(false); this.adPlaying = false; if (this.state === 'play' && this.input.locked) SDK.gameplayStart(); },
+  /**
+   * Runs one video ad. The game is frozen and the UI blocked from the request until adFinished/adError;
+   * audio is muted only once the ad actually starts and restored on adFinished/adError.
+   */
+  runAd(type, done) {
+    if (this.adBusy) { done && done(false); return; }
+    this.adBusy = true;
+    this.harvesting = false;
+    this.focusActive = false;
+    this.hud.setAdWait(true);
+    this.syncBanner();
+    SDK.requestAd(type, {
+      onStart: () => {
+        audio.setAdMuted(true);
+        if (!this.input.isTouch && (this.input.locked || document.pointerLockElement)) { this.expectUnlock = true; this.input.unlock(); }
+      },
+      onEnd: (ok) => {
+        audio.setAdMuted(false);
+        this.adBusy = false;
+        if (!document.pointerLockElement && !this.input.isTouch) { this.input.locked = false; this.expectUnlock = false; }
+        this.hud.setAdWait(false);
+        this.syncBanner();
+        if (this.state === 'play' && !this.input.locked && !this.input.isTouch) this.hud.setCTA(true, 'Click to continue');
+        try { done && done(ok); } catch (e) { console.error(e); }
+      },
     });
   }
 
-  rewardedAd(kind, cb) {
-    SDK.requestAd('rewarded', {
-      onStart: () => { audio.setAdMuted(true); this.adPlaying = true; },
-      onEnd: (ok) => { audio.setAdMuted(false); this.adPlaying = false; if (ok) this.lastAdT = this.realTime; cb(ok); },
-    });
+  /**
+   * Midgame ads only at natural breaks: starting from the main menu, restarting after a knock-out,
+   * waking up after resting, and finishing a legendary hunt. Never on navigation buttons and never
+   * during the first-hunt tutorial. CrazyGames paces them (adCooldown), so there is no own timer.
+   */
+  adBreak(reason, then) {
+    const s = this.progress.d.stats;
+    const tutorial = s.harvested < 2 && s.playTime < 300;
+    if (tutorial || this.params.has('autoplay')) { then && then(); return; }
+    this.runAd('midgame', () => then && then());
+  }
+
+  // ---------------------------------------------------------------- rewarded helpers
+  onBoost(B, sub, bought) {
+    this.hud.toast(`${B.icon} <b>${B.name}</b> · ${sub}`, 3.4);
+    this.hud.banner(`${B.name.toUpperCase()}!`, sub, 'level', 2.2);
+    audio.fanfare();
+    if (B.buff === 'focus') this.focus = 1;
+    if (B.buff === 'tea') this.player.stamina = this.player.maxStamina;
+  }
+
+  syncOwned() {
+    const own = [...this.progress.d.owned];
+    if (this.trial && !own.includes(this.trial.id)) own.push(this.trial.id);
+    this.weapons.owned = own;
+  }
+
+  startTrial(id) {
+    if (!WEAPONS[id] || this.progress.d.owned.includes(id)) return;
+    this.trial = { id, t: TRIAL_TIME };
+    this.syncOwned();
+    this.weapons.ammo[id] = WEAPONS[id].mag;
+    this.weapons.equip(id, true);
+    this.hud.weaponChanged(this.weapons);
+    this.hud.toast(`🔫 <b>${WEAPONS[id].name}</b> on loan from Dewey for 3 minutes!`);
+  }
+
+  _tickTrial(rdt) {
+    const tr = this.trial;
+    if (!tr) return;
+    tr.t -= rdt;
+    const bought = this.progress.d.owned.includes(tr.id);
+    if (tr.t > 0 && !bought) return;
+    this.trial = null;
+    this.syncOwned();
+    if (!bought) {
+      if (this.weapons.current === tr.id || this.weapons.next === tr.id) this.weapons.equip(this.weapons.owned.includes('rifle') ? 'rifle' : this.weapons.owned[0], true);
+      this.hud.weaponChanged(this.weapons);
+      this.hud.hint(`Dewey took his ${WEAPONS[tr.id].name} back. Buy one at the wagon!`, 4);
+    }
+  }
+
+  critterCall() {
+    const P = this.player.pos;
+    for (let i = 0; i < 3; i++) this.animals.spawnGroupNear(P.x, P.z, 36, 70);
+    audio.call('turkey', P, { vol: 0.4 });
+  }
+
+  async _onAuth(user) {
+    // signed in on CrazyGames: reload that account's progress (getData only on auth changes)
+    await this.progress.load();
+    this.applyProgress();
+    if (this.menus.open) this.menus.render();
+    if (user && user.username) this.hud.toast(`👋 Signed in as <b>${String(user.username).replace(/[<>&"]/g, '')}</b>`);
+  }
+
+  applyProgress() {
+    const P = this.progress;
+    this.syncOwned();
+    this.weapons.tiers = { ...P.d.tiers };
+    if (this.weapons.scopeOwned !== P.d.scope) { this.weapons.scopeOwned = P.d.scope; this.weapons.rebuildModel('rifle'); }
+    if (!this.weapons.owned.includes(this.weapons.current)) this.weapons.equip('rifle', true);
+    this.applyUpgrades();
+    this.applySettings();
+    this.hud.moneyChanged(0);
+    this.hud.xpChanged();
+    this.hud.contractsChanged();
+    this.hud.weaponChanged(this.weapons);
+  }
+
+  _context() {
+    const P = this.progress;
+    SDK.setContext({ level: String(P.level), money: String(P.money), weapon: this.weapons.current || '', legends: String(P.d.legends.length) });
+  }
+
+  // ---------------------------------------------------------------- banners (menus only, fullscreen only)
+  _isFullscreen() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) return true;
+    // the host page makes the game iframe fullscreen: the frame then covers the whole screen
+    return Math.abs(innerWidth - screen.width) <= 2 && Math.abs(innerHeight - screen.height) <= 2;
+  }
+
+  syncBanner() {
+    if (!this.bannerEl || !this.menus) return;
+    const screens = ['title', 'pause', 'shop', 'board', 'boosts', 'log', 'map', 'settings', 'controls'];
+    const want = SDK.available && !this.input.isTouch && (!SDK.deviceType || SDK.deviceType === 'desktop')
+      && !this.adBusy && this._isFullscreen() && innerWidth >= 900 && innerHeight >= 600
+      && !!this.menus.open && screens.includes(this.menus.open);
+    if (want === this._bannerOn) return;
+    this._bannerOn = want;
+    document.body.classList.toggle('has-banner', want);
+    this.bannerEl.classList.toggle('hidden', !want);
+    if (want) SDK.showBanner('cg-banner', 728, 90);
+    else SDK.hideBanner('cg-banner');
   }
 
   // ---------------------------------------------------------------- settings / upgrades
@@ -348,6 +530,7 @@ class Game {
       audio.fanfare(true);
       audio.stinger('legendary');
       SDK.happytime();
+      SDK.reportCompletion((this.progress.d.legends.length / LEGENDARIES.length) * 100);
     } else if (info.dist > 100) this.hud.banner('LONG SHOT!', `${Math.round(info.dist)} meters`, 'combo', 1.8);
     else if (info.headshot && Math.random() < 0.35) this.hud.banner('BULLSEYE!', '', 'combo', 1.2);
     if (this.progress.d.settings.showHints && !this.hintFlags.harvest && this.progress.d.stats.harvested < 2) {
@@ -362,6 +545,7 @@ class Game {
     audio.fanfare(true);
     SDK.happytime();
     this.applyUpgrades();
+    this._context();
   }
 
   onContractDone(c, text) {
@@ -389,6 +573,21 @@ class Game {
     audio.call('bees', m.position, { vol: 1 });
     this.progress.addMoney(20);
     this.hud.feed('🍯 Wild Honey <span class="m">+$20</span>');
+  }
+
+  _syncGameplay() {
+    if (document.hidden) return; // tab switches are handled by CrazyGames itself
+    const on = this.state === 'play' && this.started && this.input.locked && !this.adBusy && !this.bulletCam && !this.resting && !this.player.dead;
+    if (on) SDK.gameplayStart(); else SDK.gameplayStop();
+  }
+
+  _titleCam(rdt) {
+    const P = this.player;
+    this.titleT += rdt;
+    P.yaw = this.titleYaw0 + Math.sin(this.titleT * 0.06) * 0.5;
+    P.pitch = damp(P.pitch, -0.03 + Math.sin(this.titleT * 0.05) * 0.03, 2, rdt);
+    P.bobAmt = 0;
+    P.applyCamera(this.camera, rdt, 0);
   }
 
   startBulletCam(origin, hit, onArrive) {
@@ -468,22 +667,36 @@ class Game {
   _frame(rdt, warm) {
     this.realTime += rdt;
     const I = this.input;
-    const playing = this.state === 'play' && !this.adPlaying;
+    const playing = this.state === 'play' && !this.adBusy;
     const active = playing && (I.locked || warm);
+    const title = this.state === 'title' && !this.adBusy;
     // time scale: focus / bullet cam
     if (!this.bulletCam) this.timeScale = damp(this.timeScale, this.focusActive ? 0.32 : 1, 8, rdt);
-    const dt = playing ? rdt * this.timeScale : 0;
+    // the main menu keeps the world alive behind it (wind, critters, time of day)
+    const dt = playing ? rdt * this.timeScale : title ? rdt : 0;
     this.time += dt;
     globalUniforms.uTime.value += dt;
 
     if (playing) {
       this.progress.update(rdt);
+      this._tickTrial(rdt);
       if (this.bulletCam) this._updateBulletCam(rdt);
       else this._gameplay(rdt, dt, active);
       this.animals.update(dt, rdt);
       this.props.update(dt, this);
       this._bees(dt);
+    } else if (title) {
+      this._titleCam(rdt);
+      this.animals.update(dt, rdt);
+      this.props.update(dt, this);
     }
+    this._syncGameplay();
+    // cinematic shots (bullet cam) hide every bit of UI
+    const cine = !!this.bulletCam;
+    if (cine !== this._cine) { this._cine = cine; document.body.classList.toggle('cine', cine); }
+    document.body.classList.toggle('intitle', this.state === 'title');
+    this._bannerT = (this._bannerT || 0) - rdt;
+    if (this._bannerT <= 0) { this._bannerT = 0.5; this.syncBanner(); }
     // world systems
     const cam = this.camera;
     this.sky.update(dt, cam.position);
@@ -519,7 +732,7 @@ class Game {
     if (this.hud && !warm) this.hud.update(rdt);
     // render
     this.weapons.syncLights(this.sky, cam);
-    const showVm = !this.bulletCam && !this.player.dead && this.started;
+    const showVm = !this.bulletCam && !this.player.dead && this.started && this.state !== 'title';
     this.renderer.render(this.scene, cam, showVm ? this.weapons.scene : null, this.weapons.cam, this.realTime);
     I.endFrame();
   }
@@ -556,12 +769,12 @@ class Game {
         if (this.focusActive) this.focusActive = false;
         else if (this.focus > 0.08) { this.focusActive = true; audio.focusOn(); }
       }
-      if (I.wasPressed('Escape') && I.isTouch) { this.pause(); return; }
+      if (I.wasPressed('KeyP') && I.isTouch) { this.pause(); return; }
       if (I.wasPressed('KeyM') && I.isTouch) { this.openMenu('map'); return; }
     }
     // focus drain/refill (real time)
     if (this.focusActive) {
-      this.focus -= rdt / this.focusCap;
+      if (!(this.progress.buffs.focus > 0)) this.focus -= rdt / this.focusCap;
       if (this.focus <= 0) { this.focus = 0; this.focusActive = false; audio.whoosh(true); }
     } else this.focus = Math.min(1, this.focus + rdt * 0.012);
 
@@ -671,6 +884,11 @@ class Game {
     if (this.progress.d.settings.showHints && this.progress.d.stats.harvested === 1) {
       setTimeout(() => this.hud.hint(this.input.isTouch ? 'Sell at <b>Dewey\'s Wagon</b> 💲 in camp' : 'Spend your cash at <b>Dewey\'s Jerky Wagon</b> 💲 back at camp', 7), 1200);
     }
+    // a legendary hunt is a finished mission: show the trophy screen (a natural break)
+    if (a.legendary) {
+      const L = a.legendary;
+      setTimeout(() => { if (this.state === 'play' && !this.player.dead) this.openMenu('trophy', { name: L.name, title: L.title, reward: r.value, doubled: false }); }, 1800);
+    }
   }
 
   _startRest() {
@@ -697,7 +915,7 @@ class Game {
       this.progress.save(true);
       this.hud.banner(target < 0.5 ? 'RISE & SHINE!' : 'EVENING FALLS', 'Rested, healed, and game saved', 'level', 2.2);
     }
-    if (r.t >= 3) { this.resting = null; this.restFade = 0; this.maybeMidgameAd('rest'); }
+    if (r.t >= 3) { this.resting = null; this.restFade = 0; this.adBreak('rest'); }
   }
 
   _bees(dt) {

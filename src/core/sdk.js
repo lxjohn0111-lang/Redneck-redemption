@@ -7,17 +7,42 @@ const state = {
   gameplay: false,
   loading: false,
   adPlaying: false,
+  adRequested: false,
+  adblock: false,
   settings: { muteAudio: false, disableChat: false },
   listeners: [],
+  authListeners: [],
+  user: null,
+  systemInfo: null,
+  banner: { shown: false, lastReq: -1e9, retry: null },
 };
+
+const urlMute = /[?&]muteAudio=true/.test(location.search);
 
 export const SDK = {
   get env() { return state.env; },
   get available() { return !!state.sdk && state.env !== 'disabled'; },
   get adPlaying() { return state.adPlaying; },
+  get adBusy() { return state.adRequested; },
+  get adblock() { return state.adblock; },
   get settings() { return state.settings; },
+  get user() { return state.user; },
+  get gameplayOn() { return state.gameplay; },
+  /** 'desktop' | 'tablet' | 'mobile' from CrazyGames device detection, or null when unknown */
+  get deviceType() {
+    const t = state.systemInfo && state.systemInfo.device && state.systemInfo.device.type;
+    return t || null;
+  },
+  get isApp() {
+    const a = state.systemInfo && state.systemInfo.applicationType;
+    return a === 'google_play_store' || a === 'apple_store';
+  },
+  get accountsAvailable() {
+    try { return this.available && !!state.sdk.user && !!state.sdk.user.isUserAccountAvailable; } catch (e) { return false; }
+  },
 
   async init() {
+    if (urlMute) state.settings.muteAudio = true;
     try {
       const cg = window.CrazyGames && window.CrazyGames.SDK;
       if (!cg) return false;
@@ -34,6 +59,21 @@ export const SDK = {
           });
         }
       } catch (e) { /* ignore */ }
+      try { state.systemInfo = cg.user && cg.user.systemInfo ? cg.user.systemInfo : null; } catch (e) { /* ignore */ }
+      // adblock status (async; rewarded buttons show a notice when an ad blocker is detected)
+      try {
+        if (cg.ad && cg.ad.hasAdblock) Promise.resolve(cg.ad.hasAdblock()).then((r) => { state.adblock = !!r; }).catch(() => {});
+      } catch (e) { /* ignore */ }
+      // auth: the user is fetched once here and again only when the auth state changes
+      try {
+        if (cg.user && cg.user.addAuthListener) {
+          cg.user.addAuthListener((user) => {
+            state.user = user || null;
+            state.authListeners.forEach((l) => { try { l(state.user); } catch (e) { console.error(e); } });
+          });
+        }
+      } catch (e) { /* ignore */ }
+      await this.fetchUser();
       return true;
     } catch (e) {
       console.warn('[sdk] unavailable:', e && e.message);
@@ -43,7 +83,19 @@ export const SDK = {
     }
   },
 
+  async fetchUser() {
+    if (!this.accountsAvailable) { state.user = null; return null; }
+    try { state.user = (await state.sdk.user.getUser()) || null; } catch (e) { state.user = null; }
+    return state.user;
+  },
+
+  async showAuthPrompt() {
+    if (!this.accountsAvailable) return null;
+    try { return await state.sdk.user.showAuthPrompt(); } catch (e) { return null; }
+  },
+
   onSettings(fn) { state.listeners.push(fn); },
+  onAuth(fn) { state.authListeners.push(fn); },
 
   loadingStart() {
     if (state.loading) return;
@@ -55,6 +107,7 @@ export const SDK = {
     state.loading = false;
     try { state.sdk && state.sdk.game.loadingStop(); } catch (e) { /* ignore */ }
   },
+  /** Only from the per-frame gameplay state machine in main.js (deduplicated here as well). */
   gameplayStart() {
     if (state.gameplay) return;
     state.gameplay = true;
@@ -68,35 +121,78 @@ export const SDK = {
   happytime() {
     try { state.sdk && state.sdk.game.happytime(); } catch (e) { /* ignore */ }
   },
+  reportCompletion(pct) {
+    try { state.sdk && state.sdk.game.reportGameCompletedPercentage && state.sdk.game.reportGameCompletedPercentage(Math.max(0, Math.min(100, Math.round(pct)))); } catch (e) { /* ignore */ }
+  },
+  setContext(ctx) {
+    try { state.sdk && state.sdk.game.setGameContext && state.sdk.game.setGameContext(ctx); } catch (e) { /* ignore */ }
+  },
 
   /**
-   * type: 'midgame' | 'rewarded'. hooks: { onStart, onEnd(success:boolean) }
-   * Without the SDK, midgame resolves immediately (no ad) and rewarded
-   * resolves as success so the game stays playable in local builds.
+   * type: 'midgame' | 'rewarded'. hooks: { onStart, onEnd(success:boolean, error) }
+   * onStart fires on adStarted (mute there, never at request time); onEnd fires exactly once,
+   * on adFinished (true) or adError (false). Without the SDK: midgame resolves at once with no ad,
+   * rewarded resolves as success so local builds stay playable.
    */
   requestAd(type, hooks = {}) {
-    const done = (ok) => {
+    if (state.adRequested) { hooks.onEnd && hooks.onEnd(false, { code: 'busy' }); return; }
+    state.adRequested = true;
+    let ended = false;
+    const done = (ok, err) => {
+      if (ended) return;
+      ended = true;
       state.adPlaying = false;
-      try { hooks.onEnd && hooks.onEnd(ok); } catch (e) { console.error(e); }
+      state.adRequested = false;
+      try { hooks.onEnd && hooks.onEnd(ok, err); } catch (e) { console.error(e); }
     };
     if (!this.available) {
-      // local/dev fallback
       if (type === 'rewarded') { hooks.onStart && hooks.onStart(); setTimeout(() => done(true), 400); }
-      else done(false);
+      else setTimeout(() => done(false, { code: 'noSdk' }), 0);
       return;
     }
     try {
       state.sdk.ad.requestAd(type, {
-        adStarted: () => { state.adPlaying = true; hooks.onStart && hooks.onStart(); },
+        adStarted: () => { state.adPlaying = true; try { hooks.onStart && hooks.onStart(); } catch (e) { console.error(e); } },
         adFinished: () => done(true),
-        adError: (err) => { console.warn('[sdk] ad error', err); done(type === 'midgame'); },
+        adError: (err) => { if (!err || err.code !== 'adCooldown') console.warn('[sdk] ad error', err); done(false, err); },
       });
     } catch (e) {
-      done(false);
+      done(false, { code: 'other' });
     }
   },
 
-  // ---- persistent data (CrazyGames cloud save when available, else localStorage)
+  // ---- in-game banner (menus only, fullscreen only: see main.js)
+  /** returns true when a banner is (or will be) showing in the container */
+  showBanner(id, width, height) {
+    if (!this.available || !state.sdk.banner) return false;
+    const B = state.banner;
+    if (B.shown) return true;
+    B.shown = true;
+    const now = performance.now();
+    const wait = Math.max(0, 21000 - (now - B.lastReq));
+    const go = () => {
+      B.retry = null;
+      if (!B.shown) return;
+      B.lastReq = performance.now();
+      try {
+        const p = state.sdk.banner.requestBanner({ id, width, height });
+        if (p && p.catch) p.catch((e) => { if (e && e.code === 'bannerCooldown' && B.shown) B.retry = setTimeout(go, 21000); });
+      } catch (e) { /* ignore */ }
+    };
+    if (wait > 0) B.retry = setTimeout(go, wait); else go();
+    return true;
+  },
+  hideBanner(id) {
+    const B = state.banner;
+    if (B.retry) { clearTimeout(B.retry); B.retry = null; }
+    if (!B.shown) return;
+    B.shown = false;
+    try { state.sdk && state.sdk.banner && state.sdk.banner.clearBanner(id); } catch (e) { /* ignore */ }
+  },
+
+  // ---- persistent data: the CrazyGames Data module is the single source of truth on CrazyGames
+  // (cloud save for signed-in players, SDK-managed local storage for guests). Read at boot and
+  // on auth change only; written only when the saved progress actually changes.
   getItem(key) {
     if (this.available && state.sdk.data) {
       try { return state.sdk.data.getItem(key); } catch (e) { console.warn('[sdk] data.getItem failed', e); }
@@ -104,8 +200,6 @@ export const SDK = {
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
   },
   setItem(key, value) {
-    // On CrazyGames the data module is the single source of truth (cloud save for
-    // signed-in players, SDK-managed local storage for guests).
     if (this.available && state.sdk.data) {
       try { state.sdk.data.setItem(key, value); return; } catch (e) { console.warn('[sdk] data.setItem failed', e); }
     }

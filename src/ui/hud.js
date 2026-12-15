@@ -30,21 +30,23 @@ export class HUD {
       <div id="prompt" class="hidden"></div>
       <div id="dmgdir"></div>
       <div id="stats">
-        <div id="modes"><span class="sense">👁 V Sense</span><span class="focus">⏳ Q Focus</span><span class="lucky hidden">🍀 x2</span></div>
+        <div id="modes"><span class="sense">👁 V Sense</span><span class="focus">⏳ Q Focus</span><span class="boosts hidden"></span></div>
         <div class="bar hp"><i></i><label>HEALTH</label></div>
         <div class="bar st"><i></i><label>STAMINA</label></div>
         <div class="bar fo"><i></i><label>FOCUS</label></div>
       </div>
       <div id="weapon"><div class="slots"></div><div class="nm"></div><div class="ammo"></div></div>
       <div id="banner"></div>
+      <div id="toast"></div>
       <div id="hint" class="hidden"></div>`;
     document.body.appendChild(root);
     this.scope = el('div', 'hidden', '<div class="dot"></div>');
     this.scope.id = 'scope';
     document.body.appendChild(this.scope);
-    this.letterbox = el('div');
-    this.letterbox.id = 'letterbox';
-    document.body.appendChild(this.letterbox);
+    // blocks all input while a video ad is requested or playing
+    this.adwait = el('div', 'hidden', '<div class="chip">📺 Ad break · the hunt continues right after</div>');
+    this.adwait.id = 'adwait';
+    document.body.appendChild(this.adwait);
     this.cta = el('div', 'hidden', 'Click to start hunting!');
     this.cta.id = 'clicktoplay';
     document.body.appendChild(this.cta);
@@ -67,7 +69,8 @@ export class HUD {
     this.$prompt = $('#prompt', root);
     this.$dmg = $('#dmgdir', root);
     this.$hp = $('.bar.hp', root); this.$st = $('.bar.st', root); this.$fo = $('.bar.fo', root);
-    this.$modeSense = $('#modes .sense', root); this.$modeFocus = $('#modes .focus', root); this.$modeLucky = $('#modes .lucky', root);
+    this.$modeSense = $('#modes .sense', root); this.$modeFocus = $('#modes .focus', root); this.$modeBoosts = $('#modes .boosts', root);
+    this.$toast = $('#toast', root);
     this.$wslots = $('#weapon .slots', root);
     this.$wname = $('#weapon .nm', root);
     this.$ammo = $('#weapon .ammo', root);
@@ -129,7 +132,7 @@ export class HUD {
     if (L && !L.dead) add(L.home.x, L.home.z, '⭐');
     for (const a of g.animals.list) {
       if (a.dead && !a.harvested && a.dist < 120) add(a.pos.x, a.pos.z, '🔪');
-      else if (g.senseActive && !a.dead && a.dist < g.senseRadius) add(a.pos.x, a.pos.z, '🐾');
+      else if (g.senseOn && !a.dead && a.dist < g.senseRange) add(a.pos.x, a.pos.z, '🐾');
     }
     if (!this.$marks) { this.$marks = el('div'); this.$marks.style.cssText = 'position:absolute;left:50%;top:0;height:100%'; $('#compass', this.root).appendChild(this.$marks); }
     const key = marks.map((m) => m[1] + Math.round(m[0])).join();
@@ -223,6 +226,15 @@ export class HUD {
 
   setCTA(on, text) { this.cta.classList.toggle('hidden', !on); if (text) this.cta.textContent = text; }
 
+  setAdWait(on) { this.adwait.classList.toggle('hidden', !on); }
+
+  /** short non-blocking notice (works over menus too) */
+  toast(html, time = 3.2) {
+    const t = el('div', 'tst', html);
+    document.body.appendChild(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 450); }, time * 1000);
+  }
+
   // -------------------------------------------------------------- per frame
   update(dt) {
     const g = this.game, P = g.player, ws = g.weapons;
@@ -253,8 +265,13 @@ export class HUD {
     this.$fo.firstChild.style.width = `${g.focus * 100}%`;
     this.$modeSense.classList.toggle('on', g.senseActive);
     this.$modeFocus.classList.toggle('on', g.focusActive);
-    this.$modeLucky.classList.toggle('hidden', !(g.progress.luckyT > 0));
-    if (g.progress.luckyT > 0) this.$modeLucky.textContent = `🍀 x2 ${Math.ceil(g.progress.luckyT)}s`;
+    // running boosts
+    const bf = g.progress.buffs;
+    const icons = { lucky: '🍀', xp: '📚', hound: '🐕', focus: '⏳', tea: '🧉', ammo: '🎒', coat: '🧥' };
+    let bh = '';
+    for (const k in icons) if (bf[k] > 0) bh += `<b>${icons[k]} ${Math.ceil(bf[k])}s</b>`;
+    if (g.progress.d.polish > 0) bh += `<b>✨ ${g.progress.d.polish}</b>`;
+    if (bh !== this._boostKey) { this._boostKey = bh; this.$modeBoosts.innerHTML = bh; this.$modeBoosts.classList.toggle('hidden', !bh); }
 
     // ammo
     const W = ws.W;
@@ -286,7 +303,6 @@ export class HUD {
     this._aimInfo();
     // world labels
     this._labels();
-    this.letterbox.classList.toggle('on', !!g.bulletCam);
   }
 
   _aimInfo() {
@@ -341,7 +357,7 @@ export class HUD {
           continue;
         }
         if (a.legendary && a.dist < 160) { put(a.pos.x, top + 0.4, a.pos.z, `<span class="ic">👑</span>${a.legendary.name}<div class="d">${Math.round(a.dist)}m</div>`, 'legend'); continue; }
-        if (g.senseActive && a.dist < g.senseRadius) {
+        if (g.senseOn && a.dist < g.senseRange) {
           put(a.pos.x, top, a.pos.z, `<span class="ic">${a.sp.icon}</span><span class="d">${Math.round(a.dist)}m</span>`, 'sense');
         } else if (a.alertIcon > 0.5 && a.dist < 70) {
           const hi = a.awareness > 0.75 || a.state === 'charge';

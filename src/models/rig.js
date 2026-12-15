@@ -44,7 +44,7 @@ export class RigBuilder {
     const g = prep(geo.clone());
     xform(g, t.pos, t.rot, t.scale);
     if (t.flat) {
-      const ng = g.toNonIndexed();
+      const ng = g.index ? g.toNonIndexed() : g;
       ng.computeVertexNormals();
       prep(ng);
       return this._finish(boneName, ng, color, t);
@@ -305,7 +305,7 @@ export class PatBuilder {
   add(geo, color, t = {}) {
     let g = prep(geo.clone());
     xform(g, t.pos, t.rot, t.scale);
-    if (t.flat) { g = g.toNonIndexed(); g.computeVertexNormals(); prep(g); }
+    if (t.flat) { if (g.index) g = g.toNonIndexed(); g.computeVertexNormals(); prep(g); }
     paint(g, color);
     const n = g.attributes.position.count;
     const pat = new Float32Array(n * 4);

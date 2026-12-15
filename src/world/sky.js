@@ -163,7 +163,7 @@ export class Sky {
         if (y < 0) y *= 0.25; // flat bottoms
         p.setY(i, y);
       }
-      g = g.toNonIndexed();
+      if (g.index) g = g.toNonIndexed();
       g.computeVertexNormals();
       paint(g, (x, y, z, nx, ny, nz, out) => out.setRGB(0.78, 0.84, 0.95).lerp(col(0xffffff), smoothstep(-2, 12, y)));
       const m = new THREE.Mesh(g, mat);
@@ -201,7 +201,7 @@ export class Sky {
           p.setXYZ(k, x * (1 + n), y + noise.noise(x * 0.02 + seed, z * 0.02) * hgt * 0.06 * (1 - t), z * (1 + n));
         }
         g.translate(Math.cos(ang) * dist, hgt / 2 - 30, Math.sin(ang) * dist);
-        const ng = g.toNonIndexed();
+        const ng = g.index ? g.toNonIndexed() : g;
         ng.computeVertexNormals();
         const snowLine = hgt * rng.range(0.42, 0.6) - 30;
         const haze = layer === 0 ? 0.25 : 0.5;

@@ -24,7 +24,13 @@ const DEFAULT = () => ({
   settings: { sens: 1, fov: 74, invertY: false, quality: 'auto', music: 0.55, sfx: 1, showHints: true },
   tutorial: 0,
   firstPlay: Date.now(),
+  adcd: {}, // rewarded cooldowns: id -> timestamp when it can be claimed again
+  polish: 0, // Pelt Polish: next N pelts are Perfect
+  haggle: false, // Haggle: next purchase 50% off
+  daily: { last: '', streak: 0 },
 });
+
+const dayKey = () => { const t = new Date(); return `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`; };
 
 export class Progress {
   constructor(game) {
@@ -33,25 +39,40 @@ export class Progress {
     this.saveT = 0;
     this.dirty = false;
     this.combo = { n: 0, t: 0 };
-    this.luckyT = 0; // seconds of doubled pelt value left (rewarded ad)
+    // running boosts, in seconds (session only; they never stack)
+    this.buffs = { lucky: 0, xp: 0, hound: 0, focus: 0, tea: 0, ammo: 0, coat: 0 };
+    this.returning = false;
+    this._lastJson = null;
   }
 
+  get luckyT() { return this.buffs.lucky; }
+  set luckyT(v) { this.buffs.lucky = v; }
+
+  /** getData: called at boot and again only when the CrazyGames auth state changes */
   async load() {
+    let raw = null;
     try {
-      let raw = SDK.getItem(SAVE_KEY);
+      raw = SDK.getItem(SAVE_KEY);
       if (raw && typeof raw.then === 'function') raw = await raw;
       if (!raw && window.__hotSave) raw = JSON.stringify(window.__hotSave);
-      if (raw) {
+    } catch (e) { console.warn('save load failed', e); }
+    this.d = DEFAULT();
+    this.returning = false;
+    if (raw) {
+      try {
         const d = JSON.parse(raw);
         if (d && d.v === 1) {
           const def = DEFAULT();
-          this.d = { ...def, ...d, upgrades: { ...def.upgrades, ...d.upgrades }, stats: { ...def.stats, ...d.stats }, settings: { ...def.settings, ...d.settings } };
+          this.d = { ...def, ...d, upgrades: { ...def.upgrades, ...d.upgrades }, stats: { ...def.stats, ...d.stats }, settings: { ...def.settings, ...d.settings }, daily: { ...def.daily, ...d.daily }, adcd: { ...d.adcd } };
+          this.returning = true;
+          this._lastJson = raw;
         }
-      }
-    } catch (e) { console.warn('save load failed', e); }
+      } catch (e) { console.warn('save parse failed', e); }
+    }
     if (!this.d.contracts || this.d.contracts.length < 3) this.refillContracts();
   }
 
+  /** mark progress as changed; it is written (setData) shortly after, or right away with now=true */
   save(now = false) {
     this.dirty = true;
     if (now) this._write();
@@ -60,7 +81,11 @@ export class Progress {
   _write() {
     this.dirty = false;
     this.saveT = 0;
-    try { SDK.setItem(SAVE_KEY, JSON.stringify(this.d)); } catch (e) { /* ignore */ }
+    let json;
+    try { json = JSON.stringify(this.d); } catch (e) { return; }
+    if (json === this._lastJson) return; // nothing actually changed: don't call setData
+    this._lastJson = json;
+    try { SDK.setItem(SAVE_KEY, json); } catch (e) { /* ignore */ }
   }
 
   update(dt) {
@@ -68,7 +93,30 @@ export class Progress {
     this.saveT += dt;
     if (this.dirty && this.saveT > 4) this._write();
     if (this.combo.t > 0) { this.combo.t -= dt; if (this.combo.t <= 0) this.combo.n = 0; }
-    if (this.luckyT > 0) this.luckyT = Math.max(0, this.luckyT - dt);
+    for (const k in this.buffs) if (this.buffs[k] > 0) this.buffs[k] = Math.max(0, this.buffs[k] - dt);
+  }
+
+  // -------------------------------------------------------------- daily gift (returning players)
+  get dailyAvailable() { return this.d.daily.last !== dayKey(); }
+  get dailyAmount() { return 50 + this.d.level * 25 + Math.min(6, this.d.daily.streak) * 15; }
+  claimDaily(mult = 1) {
+    if (!this.dailyAvailable) return 0;
+    const y = new Date(Date.now() - 864e5);
+    const yKey = `${y.getFullYear()}-${y.getMonth() + 1}-${y.getDate()}`;
+    const amt = this.dailyAmount * mult;
+    this.d.daily.streak = this.d.daily.last === yKey ? this.d.daily.streak + 1 : 0;
+    this.d.daily.last = dayKey();
+    this.addMoney(amt);
+    this.save(true);
+    return amt;
+  }
+
+  /** price after a pending Haggle discount */
+  priceOf(n) { return this.d.haggle ? Math.ceil(n * 0.5) : n; }
+  _purchase(n) {
+    if (!this.spend(this.priceOf(n))) return false;
+    if (this.d.haggle) { this.d.haggle = false; this.game.hud && this.game.hud.toast('🤝 Haggled! Paid half price'); }
+    return true;
   }
 
   // -------------------------------------------------------------- getters
@@ -110,6 +158,7 @@ export class Progress {
   }
 
   addXP(n) {
+    if (this.buffs.xp > 0) n *= 2;
     n = Math.round(n);
     this.d.xp += n;
     let leveled = false;
@@ -172,7 +221,8 @@ export class Progress {
 
   onHarvest(a) {
     const sp = a.sp;
-    const q = a.quality || 2;
+    let q = a.quality || 2;
+    if (this.d.polish > 0 && !a.legendary) { q = 3; this.d.polish--; }
     let value = sp.value * QUALITY_MULT[q] * this.upgradeValue('luck');
     if (this.luckyT > 0) value *= 2;
     if (a.legendary) value = a.legendary.reward;
@@ -316,7 +366,7 @@ export class Progress {
   buyWeapon(id) {
     const W = WEAPONS[id];
     if (this.d.owned.includes(id) || this.d.level < W.level) return false;
-    if (!this.spend(W.price)) return false;
+    if (!this._purchase(W.price)) return false;
     this.d.owned.push(id);
     this.save(true);
     return true;
@@ -326,7 +376,7 @@ export class Progress {
     const t = this.d.tiers[id] || 0;
     if (t >= WEAPON_TIER_PRICES.length - 1) return false;
     const price = Math.round(WEAPON_TIER_PRICES[t + 1] * (1 + WEAPON_ORDER.indexOf(id) * 0.25));
-    if (!this.spend(price)) return false;
+    if (!this._purchase(price)) return false;
     this.d.tiers[id] = t + 1;
     this.save(true);
     return true;
@@ -343,7 +393,7 @@ export class Progress {
     const cur = this.d.upgrades[k] || 0;
     if (cur >= U.values.length - 1) return false;
     if (this.d.level < U.level[cur + 1]) return false;
-    if (!this.spend(U.prices[cur + 1])) return false;
+    if (!this._purchase(U.prices[cur + 1])) return false;
     this.d.upgrades[k] = cur + 1;
     this.save(true);
     return true;
@@ -351,7 +401,7 @@ export class Progress {
 
   buyScope() {
     if (this.d.scope || this.d.level < SCOPE_LEVEL) return false;
-    if (!this.spend(SCOPE_PRICE)) return false;
+    if (!this._purchase(SCOPE_PRICE)) return false;
     this.d.scope = true;
     this.save(true);
     return true;

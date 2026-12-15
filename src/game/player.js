@@ -74,7 +74,8 @@ export class Player {
   shake(amount) { this.trauma = Math.min(1, this.trauma + amount); }
 
   damage(amount, from) {
-    if (this.dead || this.game.godMode) return;
+    if (this.dead || this.game.godMode || this.game.state !== 'play') return;
+    if (this.game.progress.buffs.coat > 0) amount *= 0.5; // Thick Coat boost
     this.health -= amount;
     this.regenDelay = 4;
     this.shake(Math.min(0.8, amount / 30));
@@ -148,7 +149,7 @@ export class Player {
 
     // movement intent
     const ax = input.axis();
-    const wantCrouch = input.isDown('KeyC') || input.isDown('ControlLeft');
+    const wantCrouch = input.isDown('KeyC'); // no Ctrl: Ctrl+W would close the browser tab
     if (input.wasPressed('KeyC') && input.isTouch) this.crouched = !this.crouched;
     const crouching = input.isTouch ? this.crouched : wantCrouch;
     const moving = Math.abs(ax.x) + Math.abs(ax.y) > 0.1;
@@ -164,7 +165,7 @@ export class Player {
     if (opts.aiming) speed *= 0.62;
     if (this.inWater > 0) speed *= lerp(1, 0.55, this.inWater);
 
-    if (this.sprinting) this.stamina = Math.max(0, this.stamina - dt * 20);
+    if (this.sprinting && !(g.progress.buffs.tea > 0)) this.stamina = Math.max(0, this.stamina - dt * 20);
     else this.stamina = Math.min(this.maxStamina, this.stamina + dt * (moving ? 14 : 24));
 
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
@@ -232,22 +233,28 @@ export class Player {
       this.airTime += dt;
     }
 
-    // speed / bob / footsteps
+    // gait: one shared step cycle drives head bob, weapon bob and footsteps, so they always agree.
+    // Step length grows with speed (walk ~2 steps/s, sprint ~2.9 steps/s, crouch ~1.6 steps/s).
     const hs = Math.hypot(this.vel.x, this.vel.z);
     this.speedNow = hs;
-    this.bobAmt = damp(this.bobAmt, this.onGround ? clamp(hs / 5, 0, 1.4) : 0, 8, dt);
-    this.bobPhase += dt * hs * (this.sprinting ? 1.45 : 1.75);
-    if (this.onGround && hs > 0.5) {
-      this.stepDist += hs * dt;
-      const stride = this.sprinting ? 2.4 : crouching ? 1.3 : 1.8;
-      if (this.stepDist > stride) {
-        this.stepDist = 0;
+    this.gait = damp(this.gait || 0, clamp((hs - 4.6) / 3.6, 0, 1), 5, dt);
+    const stepLen = lerp(lerp(2.25, 2.85, this.gait), 1.5, this.crouch);
+    this.bobAmt = damp(this.bobAmt, this.onGround ? clamp(hs / 4.6, 0, 1) : 0, this.onGround ? 6 : 10, dt);
+    if (this.onGround && hs > 0.05) {
+      const before = Math.floor(this.bobPhase);
+      this.bobPhase += (hs * dt) / stepLen;
+      if (Math.floor(this.bobPhase) !== before && hs > 0.6) {
         const surf = onProp ? 'wood' : this.inWater > 0.1 ? 'water' : T.pathAt(this.pos.x, this.pos.z) > 0.4 ? 'dirt' : 'grass';
         this.lastSurface = surf;
         if (!crouching) audio.footstep(surf, this.sprinting);
         else if (Math.random() < 0.3) audio.footstep(surf, false);
       }
     }
+    // body-relative velocity (for leaning into strafes / weapon inertia)
+    const fwdV = -sy * this.vel.x - cy * this.vel.z, sideV = cy * this.vel.x - sy * this.vel.z;
+    this.localVel = this.localVel || { f: 0, s: 0 };
+    this.localVel.f = damp(this.localVel.f, fwdV, 8, dt);
+    this.localVel.s = damp(this.localVel.s, sideV, 8, dt);
     // noise radius for AI hearing
     const base = !moving ? 0 : crouching ? 3 : this.sprinting ? 30 : 12;
     this.noise = damp(this.noise, base, 4, dt);
@@ -255,10 +262,17 @@ export class Player {
 
   /** writes camera transform. adsBlend reduces sway */
   applyCamera(cam, dt, adsBlend = 0) {
-    const bob = this.bobAmt * (1 - adsBlend * 0.85);
-    const ph = this.bobPhase * Math.PI;
-    const by = Math.abs(Math.sin(ph)) * 0.055 * bob - 0.025 * bob;
-    const bx = Math.cos(ph) * 0.035 * bob;
+    const bob = this.bobAmt * (1 - adsBlend * 0.8);
+    const gait = this.gait || 0;
+    const p = this.bobPhase; // 1 unit per footstep; heel strike at whole numbers
+    // smooth vertical dip on each heel strike, lateral weight shift once per stride (left/right foot)
+    const ay = lerp(0.024, 0.042, gait) * lerp(1, 0.55, this.crouch);
+    const ax = lerp(0.018, 0.026, gait);
+    const by = -Math.cos(p * Math.PI * 2) * ay * bob;
+    const bx = Math.sin(p * Math.PI) * ax * bob;
+    const nod = -Math.cos(p * Math.PI * 2) * lerp(0.0025, 0.006, gait) * bob;
+    const lv = this.localVel || { f: 0, s: 0 };
+    this.lean = damp(this.lean || 0, clamp(-lv.s * 0.0022, -0.014, 0.014) * (1 - adsBlend * 0.6), 6, dt);
     const sh = this.trauma * this.trauma;
     const t = performance.now() * 0.001;
     const shx = (Math.sin(t * 37) + Math.sin(t * 23.3)) * 0.5 * sh * 0.04;
@@ -268,8 +282,8 @@ export class Player {
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.camPos.set(this.pos.x + cy * bx, this.pos.y + eye + by, this.pos.z - sy * bx);
     cam.position.copy(this.camPos);
-    const roll = Math.cos(ph) * 0.006 * bob + shr - this.land * 0.0;
-    cam.rotation.set(this.pitch + this.recoil.pitch + shy + this.land * -0.06, this.yaw + this.recoil.yaw + shx, roll, 'YXZ');
+    const roll = Math.sin(p * Math.PI) * lerp(0.0035, 0.006, gait) * bob + this.lean + shr;
+    cam.rotation.set(this.pitch + this.recoil.pitch + shy + nod - gait * bob * 0.012 + this.land * -0.06, this.yaw + this.recoil.yaw + shx, roll, 'YXZ');
     cam.updateMatrixWorld();
     this.forward.set(0, 0, -1).applyQuaternion(cam.quaternion);
   }
