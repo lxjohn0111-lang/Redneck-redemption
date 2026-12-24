@@ -87,6 +87,8 @@ export class Input {
 
   isDown(code) { return this.down.has(code) || this.virt.has(code); }
   wasPressed(code) { return this.pressed.has(code) || this.virtPressed.has(code); }
+  /** a press that has been acted on: nothing else reacts to it this frame */
+  consume(code) { this.pressed.delete(code); this.virtPressed.delete(code); }
 
   axis() {
     let x = 0, y = 0;

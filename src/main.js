@@ -912,7 +912,7 @@ class Game {
         }
         if (best) {
           prompt = [best.label, 'E', null];
-          if (I.wasPressed('KeyE')) this._use(best);
+          if (I.wasPressed('KeyE')) { I.consume('KeyE'); this._use(best); }
         }
       }
     }

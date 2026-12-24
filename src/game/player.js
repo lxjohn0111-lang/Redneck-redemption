@@ -97,6 +97,7 @@ export class Player {
   enterStand(stand) {
     this.stand = stand;
     this.standT = 0;
+    this.standAt = performance.now();
     this.vel.set(0, 0, 0);
     this.pos.set(stand.x, stand.y, stand.z);
     audio.footstep('wood', true);
@@ -143,7 +144,12 @@ export class Player {
       this.speedNow = 0;
       this.bobAmt = damp(this.bobAmt, 0, 6, dt);
       this.stamina = Math.min(this.maxStamina, this.stamina + dt * 30);
-      if (input.wasPressed('Space') || input.wasPressed('KeyE') && this.standT > 0.4) this.exitStand();
+      // E / USE / Space climbs down (a short real-time guard stops an accidental double tap)
+      if ((input.wasPressed('Space') || input.wasPressed('KeyE')) && performance.now() - this.standAt > 250) {
+        // the same E press must not also count as "climb the stand" once we're at the foot of the ladder
+        if (input.consume) { input.consume('KeyE'); input.consume('Space'); }
+        this.exitStand();
+      }
       return;
     }
 
