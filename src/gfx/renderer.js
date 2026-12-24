@@ -7,7 +7,7 @@ const QUAD_VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(pos
 // Every preset renders the 3D view at least at the page's own (CSS pixel) resolution, so it stays
 // sharp on Safari, Chromebooks and phones; slower presets save work on effects, never on sharpness.
 export const QUALITY = {
-  low: { scale: 1.0, samples: 0, shadow: 1024, rays: 0, maxDpr: 1 },
+  low: { scale: 1.0, samples: 2, shadow: 1024, rays: 0, maxDpr: 1 },
   medium: { scale: 1.0, samples: 2, shadow: 1536, rays: 20, maxDpr: 1.25 },
   high: { scale: 1.0, samples: 4, shadow: 2048, rays: 32, maxDpr: 1.5 },
 };
@@ -45,10 +45,16 @@ export class Renderer {
   }
 
   _makeTargets() {
+    // half-float targets where the browser can render to them, plain 8-bit otherwise (some Safari /
+    // older GPUs), so the image is never broken or downgraded by an unsupported format
+    if (this.rtType === undefined) {
+      const ext = this.gl.extensions;
+      this.rtType = ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    }
     this.rtScene = new THREE.WebGLRenderTarget(4, 4, {
-      type: THREE.HalfFloatType, samples: this.q.samples, depthBuffer: true,
+      type: this.rtType, samples: this.q.samples, depthBuffer: true,
     });
-    this.rtRays = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.rtRays = new THREE.WebGLRenderTarget(4, 4, { type: this.rtType, depthBuffer: false });
   }
 
   _makePasses() {

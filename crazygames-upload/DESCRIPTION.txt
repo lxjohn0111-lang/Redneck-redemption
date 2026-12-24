@@ -32,35 +32,39 @@ V: Hunter Sense
 Q: Focus (slow motion)
 M: map
 P or Tab: pause menu (boosts, map, log, settings, main menu)
+H: show / hide the on-screen controls panel
 Esc: release the mouse / exit fullscreen (browser default, not used by the game)
 
 CONTROLS (MOBILE / TOUCH)
 -------------------------
 Left stick: move
-Drag on the right side: look
+Drag anywhere else: look
 FIRE: shoot
 AIM: toggle aim down sights
-E: interact / hold to harvest
-R: reload
-Swap button: switch weapon
-EYE: Hunter Sense
-SLOW: Focus (slow motion)
-RUN / crouch buttons: sprint / sneak
-Pause button (II, top right): menu, boosts, map and settings
+USE: interact / hold to harvest
+RELOAD: reload
+JUMP: jump
+SWAP: switch weapon
+SENSE: Hunter Sense
+FOCUS: Focus (slow motion)
+RUN / CROUCH: sprint / sneak
+PAUSE (top right): menu, boosts, map and settings
+(Every button is solid, colour-coded and labelled with an icon and a word.)
 
 UPLOAD NOTES
 ------------
-- Game file: backwoods-bounty-crazygames.zip holds a single index.html. Everything (code, styles, fonts) is inlined, and all models and sounds are generated in code. The CrazyGames SDK v3 is loaded from sdk.crazygames.com by a script tag.
+- Game file: backwoods-bounty-crazygames.zip holds a single index.html. Everything (code, styles, fonts) is inlined, and all models and sounds are generated in code. The CrazyGames SDK v3 is loaded from sdk.crazygames.com by an async script tag.
 - Saving: progress is stored through the CrazyGames SDK data module (SDK.data.getItem/setItem). That is cloud save for signed-in players and SDK-managed storage for guests. It falls back to localStorage only when the SDK is missing.
 - Navigation: first-time players load straight into the hunt (one click to grab the mouse). Returning players land on the Main Menu (Play, daily gift, boosts, log, settings, controls, CrazyGames username/avatar or a Log in button).
 - Gameplay events: gameplayStart only while the player is in control; gameplayStop for pause, every menu/panel, the main menu, the death screen, ads, resting and the bullet cam. Tab/focus switches are left to CrazyGames.
 - Data: getItem and getUser are read once at start and again only when the auth state changes; setItem is called only when the saved progress actually changed.
 - Audio: muted from adStarted until adFinished/adError; the CrazyGames muteAudio setting always overrides the in-game volume.
-- Midgame ads (no own timer; CrazyGames paces them): Play from the Main Menu, Back to camp after a knock-out, waking up after resting at the campfire, and Continue after bagging a legendary. Never on navigation buttons, never during the first-hunt tutorial, never right after a rewarded video.
-- Rewarded ads (video icon, optional, each with its own cooldown, no stacking, cash alternative where it makes sense): 12 boosts (Lucky Charm, Campfire Tales x2 XP, Dewey's Tip Jar, Bloodhound, Pelt Polish, Bottomless Bag, Iron Nerves, Sweet Tea, Thick Coat, Critter Call, Haggle, Dewey's Liniment), weapon test-drive (3 min), bounty swap, double bounty reward, keep your cash after a knock-out, double daily gift, double legendary trophy reward. With an ad blocker the buttons show "Ad blocked" and everything stays playable with cash.
-- Banners: up to 2 in-game banners (responsive bottom strip up to 970x90, plus a 336-wide side rectangle on wide desktop screens), only on menu screens (main menu, pause, shop, bounty board, boosts, log, map, settings, controls, death and trophy screens), in reserved space so they never cover UI. Never during gameplay; cleared on returning to the hunt and during video ads; space released on bannersDisabled.
+- Midgame ads (no own timer; CrazyGames paces them): after every finished harvest, Play from the Main Menu, Back to camp after a knock-out, waking up after resting at the campfire, and Continue on the legendary trophy screen (which opens right after the harvest). Never on navigation buttons, never during the first-hunt tutorial, never right after a rewarded video.
+- Rewarded ads (video icon, optional, each with its own cooldown, no stacking, cash alternative where it makes sense): 12 boosts (Lucky Charm, Campfire Tales x2 XP, Dewey's Tip Jar, Bloodhound, Pelt Polish, Bottomless Bag, Iron Nerves, Sweet Tea, Thick Coat, Critter Call, Haggle, Dewey's Liniment), weapon test-drive (3 min), bounty swap, double bounty reward, keep your cash after a knock-out, double daily gift, double legendary trophy reward. With an ad blocker the buttons show "Ad blocked" and everything stays playable with cash. The SDK loads async with timeouts and a watchdog on every ad, so an ad blocker never causes a black screen or a freeze.
+- Banners: up to 2 in-game banners (bottom strip 970x90 / 728x90 / 468x60 / 320x50 on desktop, tablets and phones, plus a 336-wide side rectangle on wide desktop screens), only on menu screens players stay on (main menu, pause, shop, bounty board, boosts, log, map, settings, controls; not on the short trophy / knocked-out screens), in reserved space so they never cover UI. Fixed standard sizes; a hidden container keeps its banner so it shows again instantly; notVisible is retried quickly. Never during gameplay or video ads; space released on bannersDisabled / adblock.
 - Full ad plan: see AD-SCENARIOS.md.
 - Controls: no Esc usage; pause is P / Tab; mouse lock is released with P / Tab.
-- UI: scales with window size and ratio (windowed and fullscreen), custom wood-and-paper scrollbars, checked at 764x385 up to 1920x1080 plus phones.
+- UI: scales with window size and ratio (windowed and fullscreen). Every menu fits one screen without scrolling (shop cards slide sideways in a single row; map legend beside the map). The HUD resolves overlaps automatically and respects notches / safe areas. Desktop shows a controls panel (toggle with H). Checked automatically at 764x385 up to 1920x1080, iPhone SE / 14, Pixel 7, iPads, portrait and landscape.
+- Rendering: never below the page's own pixel resolution (sharp on Safari, Chromebooks and phones), MSAA on every quality preset; slow devices drop effects, not sharpness.
 - Orientation: plays in both landscape and portrait; landscape is recommended on phones.
 - Videos: backwoods-bounty-landscape-1920x1080.mp4 and backwoods-bounty-portrait-1080x1620.mp4 (10 s, 24 fps, H.264, no audio).

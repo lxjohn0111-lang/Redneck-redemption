@@ -29,6 +29,8 @@ const within = (p, ms, fallback) => Promise.race([Promise.resolve(p).catch(() =>
  * hold up the page: the loading screen shows at once and the game starts without the SDK.
  */
 async function sdkScript(ms) {
+  // hosted without the SDK tag (local test pages): nothing to wait for
+  if (!(window.CrazyGames && window.CrazyGames.SDK) && !document.querySelector('script[src*="sdk.crazygames.com"]')) return null;
   const t0 = performance.now();
   for (;;) {
     const cg = window.CrazyGames && window.CrazyGames.SDK;

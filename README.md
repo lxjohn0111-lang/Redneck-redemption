@@ -47,6 +47,7 @@ You hunt googly-eyed critters across a stylized valley, sell their pelts to Uncl
 | Q | Focus (slow motion) |
 | M | Map |
 | P / Tab | Pause menu (Esc is left to the browser: release mouse / exit fullscreen) |
+| H | Show / hide the on-screen controls panel (desktop) |
 
 Touch devices get a virtual stick, drag-to-look and on-screen buttons automatically.
 
@@ -79,15 +80,16 @@ Re-record the videos with `node dev/record-video.cjs <w> <h> <out.mp4> [seconds]
 The SDK is loaded by the `<script>` tag in `index.html`, and `src/core/sdk.js` wraps it:
 - loading start/stop; gameplay start/stop from one per-frame check (start only while the player is in control; stop for menus, main menu, death, ads, resting and the bullet cam)
 - `happytime` on level-ups and legendary kills, `reportGameCompletedPercentage` (legendaries bagged) and `setGameContext`
-- midgame ads only at natural breaks: Play from the Main Menu, Back to camp, waking up after resting, and finishing a legendary hunt. There is no own timer (CrazyGames paces them), none during the tutorial, none on navigation buttons
+- midgame ads only at natural breaks: every finished harvest, Play from the Main Menu, Back to camp, waking up after resting, and finishing a legendary hunt. There is no own timer (CrazyGames paces them), none during the tutorial, none on navigation buttons
 - 18 rewarded placements (`src/game/boosts.js`): 12 boosts plus weapon test-drive, bounty swap, double bounty, keep-your-cash revive, double daily gift and double trophy reward. Each has a video icon and its own cooldown, and none stack
-- up to 2 responsive in-game banners on menu screens only (bottom strip + side rectangle on wide desktops), in reserved space; never during gameplay (`syncBanner` in `src/main.js`)
+- up to 2 responsive in-game banners on the menu screens players stay on (bottom strip on every device incl. phones, side rectangle on wide desktops), in reserved space with fixed standard sizes; a hidden container keeps its banner so it is back instantly; never during gameplay, never on the trophy / knocked-out screens (`syncBanner` in `src/main.js`, `showBanner` in `src/core/sdk.js`)
+- ad blockers can't break the game: the SDK script loads `async`, every boot call has a timeout and video ads have a watchdog; without the SDK there are no banners or midgames and video rewards show as unavailable
 - every ad placement is documented in `crazygames-upload/AD-SCENARIOS.md`; set `window.__adPreview = true` in a test build to see placeholder banners and simulated video ads
 - the **data module** for saves (cloud for signed-in players, SDK-managed for guests); read at boot and on auth change, written only when the save changed
 - the user module (username/avatar on the Main Menu, Log in button, auth listener)
 - the mute-audio setting, which overrides in-game volume; audio is hard-muted from adStarted to adFinished/adError
 
-Outside CrazyGames (local dev or another host) the wrapper falls back gracefully. Rewarded ads succeed after a short delay, midgame ads are skipped, banners are not shown, and saves go to localStorage.
+Outside CrazyGames (local dev or another host) the wrapper falls back gracefully. Video rewards show as unavailable (or are simulated with `window.__adPreview = true`), midgame ads are skipped, banners are not shown, and saves go to localStorage.
 
 ## Project layout
 
