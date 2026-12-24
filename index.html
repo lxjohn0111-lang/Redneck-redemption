@@ -6,8 +6,8 @@
     <title>Backwoods Bounty</title>
     <meta name="description" content="A cartoony first-person hunting adventure. Track googly-eyed critters, sell pelts to Uncle Dewey and hunt down the legends of the backwoods." />
     <meta name="theme-color" content="#3a8fd0" />
-    <!-- CrazyGames SDK v3 -->
-    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+    <!-- CrazyGames SDK v3: loaded async so an ad blocker that blocks or stalls it can never keep the page from showing -->
+    <script async src="https://sdk.crazygames.com/crazygames-sdk-v3.js" onload="window.__cgSdk='ok'" onerror="window.__cgSdk='fail'"></script>
   </head>
   <body>
     <canvas id="game" tabindex="0"></canvas>

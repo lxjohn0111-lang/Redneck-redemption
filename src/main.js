@@ -189,6 +189,7 @@ class Game {
     // UI scales with the window so it stays proportional windowed and fullscreen (1280x720 = 1)
     const ui = this.input.isTouch ? 1 : clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.86, 2.2);
     document.documentElement.style.setProperty('--ui', ui.toFixed(3));
+    if (this.hud) this.hud.layT = 0;
     this.syncBanner();
     this.renderer.resize();
     this.camera.aspect = innerWidth / innerHeight;
@@ -374,6 +375,7 @@ class Game {
     SDK.requestAd(type, {
       onStart: () => {
         audio.setAdMuted(true);
+        this.hud.adwait.classList.remove('pending');
         if (!this.input.isTouch && (this.input.locked || document.pointerLockElement)) { this.expectUnlock = true; this.input.unlock(); }
       },
       onEnd: (ok) => {
@@ -389,9 +391,10 @@ class Game {
   }
 
   /**
-   * Midgame ads only at natural breaks: starting from the main menu, restarting after a knock-out,
-   * waking up after resting, and finishing a legendary hunt. Never on navigation buttons and never
-   * during the first-hunt tutorial. CrazyGames paces them (adCooldown), so there is no own timer.
+   * Midgame ads only at natural breaks: every finished harvest, starting from the main menu,
+   * restarting after a knock-out, waking up after resting, and closing a legendary trophy. Never on
+   * navigation buttons and never during the first-hunt tutorial. CrazyGames paces them (adCooldown),
+   * so there is no own timer.
    */
   adBreak(reason, then) {
     const s = this.progress.d.stats;
@@ -473,22 +476,29 @@ class Game {
     SDK.setContext({ level: String(P.level), money: String(P.money), weapon: this.weapons.current || '', legends: String(P.d.legends.length) });
   }
 
-  // ---------------------------------------------------------------- banners (menus only, fullscreen only)
-  /** banner slots for the current screen: { bottom: {w,h}|null, side: {w,h}|null } */
+  // ---------------------------------------------------------------- banners (menu screens only)
+  /**
+   * Banner slots for the current screen: { bottom: {w,h}|null, side: {w,h}|null }. Fixed, standard
+   * sizes (so small window changes never throw a loaded banner away), on screens players stay on;
+   * never during gameplay, an ad, or the short trophy / knocked-out screens.
+   */
   _bannerLayout() {
-    const screens = ['title', 'pause', 'shop', 'board', 'boosts', 'log', 'map', 'settings', 'controls', 'death', 'trophy'];
+    const screens = ['title', 'pause', 'shop', 'board', 'boosts', 'log', 'map', 'settings', 'controls'];
     const can = (SDK.available || SDK.adPreview) && !SDK.bannersOff && !this.adBusy
       && !!this.menus.open && screens.includes(this.menus.open);
     if (!can) return { bottom: null, side: null };
     const W = innerWidth, H = innerHeight;
+    const fits = (s) => W >= s.w + 24;
+    const pickOne = (list) => list.find(fits) || null;
     let bottom = null, side = null;
-    // bottom strip: CrazyGames fills it with the best size that fits (970x90, 728x90, 468x60 or 320x50)
-    if (W >= 760 && H >= 560) bottom = { w: Math.min(970, W - 32), h: 90 };
-    else if (W >= 500 && H >= 400) bottom = { w: 468, h: 60 };
-    else if (W >= 336 && H >= 300) bottom = { w: 320, h: 50 };
-    // side rectangle on wide screens (336x280, 300x250, 300x600, 160x600...)
+    // bottom strip (CrazyGames fills it with the best banner that fits)
+    if (H >= 560) bottom = pickOne([{ w: 970, h: 90 }, { w: 728, h: 90 }, { w: 468, h: 60 }, { w: 320, h: 50 }]);
+    else if (H >= 480) bottom = pickOne([{ w: 728, h: 90 }, { w: 468, h: 60 }, { w: 320, h: 50 }]);
+    else if (H >= 380) bottom = pickOne([{ w: 468, h: 60 }, { w: 320, h: 50 }]);
+    else if (H >= 260) bottom = pickOne([{ w: 320, h: 50 }]);
+    // side rectangle on wide desktop windows (300x600, 160x600, 336x280, 300x250...)
     const sideH = H - (bottom ? bottom.h + 20 : 0) - 32;
-    if (!this.input.isTouch && W >= 1120 && sideH >= 280) side = { w: 336, h: Math.min(600, sideH) };
+    if (!this.input.isTouch && W >= 1120) side = sideH >= 600 ? { w: 336, h: 600 } : sideH >= 280 ? { w: 336, h: 280 } : null;
     return { bottom, side };
   }
 
@@ -506,17 +516,17 @@ class Game {
     document.body.classList.toggle('ad-side', !!L.side);
     const place = (id, slot, pos) => {
       const e = this.bannerEls[id];
-      const old = e.dataset.size || '';
-      const size = slot ? slot.w + 'x' + slot.h : '';
-      if (old && old !== size) SDK.hideBanner(id); // resized: clear, then request again for the new size
+      if (!slot) { e.classList.add('hidden'); SDK.hideBanner(id); return; }
+      const size = slot.w + 'x' + slot.h;
+      if (e.dataset.size && e.dataset.size !== size) SDK.clearBanner(id); // a different slot size needs a new banner
       e.dataset.size = size;
-      e.classList.toggle('hidden', !slot);
-      if (!slot) { SDK.hideBanner(id); return; }
       Object.assign(e.style, { width: slot.w + 'px', height: slot.h + 'px' }, pos(slot));
-      SDK.showBanner(id, { responsive: true });
+      e.classList.remove('hidden');
+      SDK.showBanner(id, { responsive: true, size });
     };
     place('cg-banner', L.bottom, (s) => ({ left: Math.round((W - s.w) / 2) + 'px', top: '', right: '' }));
     place('cg-banner-side', L.side, (s) => ({ right: '16px', left: '', top: Math.max(16, Math.round((H - resB - s.h) / 2)) + 'px' }));
+    if (this.menus.open) this.menus.fit();
   }
 
 
@@ -570,7 +580,7 @@ class Game {
     else if (info.headshot && Math.random() < 0.35) this.hud.banner('BULLSEYE!', '', 'combo', 1.2);
     if (this.progress.d.settings.showHints && !this.hintFlags.harvest && this.progress.d.stats.harvested < 2) {
       this.hintFlags.harvest = true;
-      setTimeout(() => this.hud.hint(this.input.isTouch ? 'Walk to the 🔪 and <b>hold E</b> to harvest' : 'Walk to the 🔪 and <b>hold E</b> to harvest the pelt', 7), 800);
+      setTimeout(() => this.hud.hint(this.input.isTouch ? 'Walk to the 🔪 and <b>hold USE</b> to harvest' : 'Walk to the 🔪 and <b>hold E</b> to harvest the pelt', 7), 800);
     }
   }
 
@@ -694,8 +704,16 @@ class Game {
     this.perfT = 0;
     const r = this.renderer;
     let s = r.dynScale;
-    if (avg > 1 / 42) s = Math.max(0.55, s - 0.1);
-    else if (avg < 1 / 57 && s < 1) s = Math.min(1, s + 0.05);
+    const floor = r.minDyn;
+    if (avg > 1 / 42) {
+      // too slow: first trim resolution a little (never below the page's own pixels), then effects
+      if (s > floor + 0.001) s = Math.max(floor, s - 0.08);
+      else if (this.progress.d.settings.quality === 'auto' && avg > 1 / 36 && this.quality !== 'low') {
+        this.quality = this.quality === 'high' ? 'medium' : 'low';
+        r.setQuality(this.quality);
+        return;
+      }
+    } else if (avg < 1 / 57 && s < 1) s = Math.min(1, s + 0.05);
     if (s !== r.dynScale) { r.dynScale = s; r.resize(); }
   }
 
@@ -806,6 +824,13 @@ class Game {
       }
       if (I.wasPressed('KeyP') && I.isTouch) { this.pause(); return; }
       if (I.wasPressed('KeyM') && I.isTouch) { this.openMenu('map'); return; }
+      if (I.wasPressed('KeyH') && !I.isTouch) {
+        const S = this.progress.d.settings;
+        S.keysPanel = S.keysPanel === false;
+        this.progress.save();
+        this.hud.layT = 0;
+        this.hud.toast(S.keysPanel ? '🎮 Controls panel on · <b>H</b> hides it' : '🎮 Controls panel hidden · <b>H</b> shows it', 2.2);
+      }
     }
     // focus drain/refill (real time)
     if (this.focusActive) {
@@ -898,7 +923,7 @@ class Game {
     switch (it.id) {
       case 'trader': this.openMenu('shop'); this.traderTalk = 2; break;
       case 'board': this.openMenu('board'); break;
-      case 'stand': this.player.enterStand(it.stand); this.hud.hint(this.input.isTouch ? 'Animals rarely look up. Tap <b>E</b> to climb down.' : 'Animals rarely look up. Press <b>E</b> or <b>Space</b> to climb down.', 4); break;
+      case 'stand': this.player.enterStand(it.stand); this.hud.hint(this.input.isTouch ? 'Animals rarely look up. Tap <b>USE</b> to climb down.' : 'Animals rarely look up. Press <b>E</b> or <b>Space</b> to climb down.', 4); break;
       case 'fire': this._startRest(); break;
       default: break;
     }
@@ -919,11 +944,12 @@ class Game {
     if (this.progress.d.settings.showHints && this.progress.d.stats.harvested === 1) {
       setTimeout(() => this.hud.hint(this.input.isTouch ? 'Sell at <b>Dewey\'s Wagon</b> 💲 in camp' : 'Spend your cash at <b>Dewey\'s Jerky Wagon</b> 💲 back at camp', 7), 1200);
     }
-    // a legendary hunt is a finished mission: show the trophy screen (a natural break)
+    // a finished harvest is a natural break: a legendary opens its trophy screen right away (the
+    // midgame follows on "Continue"), every other prey goes straight to a midgame break
     if (a.legendary) {
       const L = a.legendary;
-      setTimeout(() => { if (this.state === 'play' && !this.player.dead) this.openMenu('trophy', { name: L.name, title: L.title, reward: r.value, doubled: false }); }, 1800);
-    }
+      if (this.state === 'play' && !this.player.dead) this.openMenu('trophy', { name: L.name, title: L.title, reward: r.value, doubled: false });
+    } else this.adBreak('harvest');
   }
 
   _startRest() {
@@ -975,9 +1001,9 @@ class Game {
     if (!P.d.settings.showHints) return;
     const s = P.d.stats;
     this._hintT = (this._hintT || 0) + rdt;
-    if (s.kills >= 1 && !this.hintFlags.crouch && this._hintT > 40) { this.hintFlags.crouch = true; this.hud.hint(this.input.isTouch ? 'Tap <b>⇩</b> to crouch and sneak' : 'Press <b>C</b> to crouch — sneaking keeps animals calm', 6); }
-    else if (s.kills >= 2 && !this.hintFlags.senseH && this._hintT > 80) { this.hintFlags.senseH = true; this.hud.hint(this.input.isTouch ? 'Tap <b>EYE</b> to spot animals' : 'Press <b>V</b> for Hunter Sense to spot animals', 6); }
-    else if (s.kills >= 3 && !this.hintFlags.focusH && this._hintT > 120) { this.hintFlags.focusH = true; this.hud.hint(this.input.isTouch ? 'Tap <b>SLOW</b> for slow-motion aiming' : 'Press <b>Q</b> for Focus — slow time for the perfect shot', 6); }
+    if (s.kills >= 1 && !this.hintFlags.crouch && this._hintT > 40) { this.hintFlags.crouch = true; this.hud.hint(this.input.isTouch ? 'Tap <b>CROUCH</b> to sneak up on animals' : 'Press <b>C</b> to crouch — sneaking keeps animals calm', 6); }
+    else if (s.kills >= 2 && !this.hintFlags.senseH && this._hintT > 80) { this.hintFlags.senseH = true; this.hud.hint(this.input.isTouch ? 'Tap <b>SENSE</b> to spot animals' : 'Press <b>V</b> for Hunter Sense to spot animals', 6); }
+    else if (s.kills >= 3 && !this.hintFlags.focusH && this._hintT > 120) { this.hintFlags.focusH = true; this.hud.hint(this.input.isTouch ? 'Tap <b>FOCUS</b> for slow-motion aiming' : 'Press <b>Q</b> for Focus — slow time for the perfect shot', 6); }
     else if (s.kills >= 4 && !this.hintFlags.board && this._hintT > 160) { this.hintFlags.board = true; this.hud.hint(this.input.isTouch ? 'Check the <b>Bounty Board</b> at camp' : 'Check the <b>Bounty Board</b> at camp for bonus bounties', 6); }
   }
 

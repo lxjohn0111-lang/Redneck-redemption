@@ -4,11 +4,15 @@ import * as THREE from 'three';
 
 const QUAD_VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+// Every preset renders the 3D view at least at the page's own (CSS pixel) resolution, so it stays
+// sharp on Safari, Chromebooks and phones; slower presets save work on effects, never on sharpness.
 export const QUALITY = {
-  low: { scale: 0.75, samples: 0, shadow: 1024, rays: 0, maxDpr: 1 },
-  medium: { scale: 1.0, samples: 2, shadow: 1536, rays: 20, maxDpr: 1 },
+  low: { scale: 1.0, samples: 0, shadow: 1024, rays: 0, maxDpr: 1 },
+  medium: { scale: 1.0, samples: 2, shadow: 1536, rays: 20, maxDpr: 1.25 },
   high: { scale: 1.0, samples: 4, shadow: 2048, rays: 32, maxDpr: 1.5 },
 };
+/** lowest render resolution, as a fraction of CSS pixels (dynamic resolution never goes below it) */
+export const MIN_RES = 0.92;
 
 export class Renderer {
   constructor(canvas, quality = 'high') {
@@ -137,9 +141,16 @@ export class Renderer {
     this.finalScene.add(new THREE.Mesh(quad, this.finalMat));
   }
 
+  /** smallest dynamic-resolution factor allowed for the current preset and screen */
+  get minDyn() {
+    const dpr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr);
+    return Math.min(1, MIN_RES / (dpr * this.q.scale));
+  }
+
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     const dpr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr);
+    this.dynScale = Math.max(this.dynScale, this.minDyn);
     const s = dpr * this.q.scale * this.dynScale;
     this.gl.setPixelRatio(1);
     this.gl.setSize(w, h, false);

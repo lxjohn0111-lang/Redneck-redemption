@@ -21,7 +21,7 @@ const DEFAULT = () => ({
   log: {},
   contracts: [],
   contractSeq: 0,
-  settings: { sens: 1, fov: 74, invertY: false, quality: 'auto', music: 0.55, sfx: 1, showHints: true },
+  settings: { sens: 1, fov: 74, invertY: false, quality: 'auto', music: 0.55, sfx: 1, showHints: true, keysPanel: true },
   tutorial: 0,
   firstPlay: Date.now(),
   adcd: {}, // rewarded cooldowns: id -> timestamp when it can be claimed again

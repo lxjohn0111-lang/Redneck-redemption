@@ -91,7 +91,7 @@ export class Rewards {
   /** watch a rewarded ad for `id`, then grant(); cb(ok) afterwards */
   watch(id, grant, cb) {
     const g = this.game;
-    if (SDK.adblock) { g.hud.toast('🚫 Video rewards are off while an ad blocker is on'); cb && cb(false); return; }
+    if (SDK.videosOff) { g.hud.toast(SDK.adblock ? '🚫 Video rewards are off while an ad blocker is on' : '📺 Video rewards are unavailable right now'); cb && cb(false); return; }
     if (this.cooldown(id) > 0) { cb && cb(false); return; }
     g.runAd('rewarded', (ok) => {
       if (ok) {

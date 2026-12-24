@@ -145,11 +145,11 @@ button { font-family: var(--title); cursor: pointer; }
 #banner { position: absolute; left: 50%; top: max(24%, 200px); transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 5; }
 #banner .b { font-family: var(--title); font-size: clamp(30px, 5vw, 66px); color: var(--gold); line-height: 1; animation: bannerin 0.5s cubic-bezier(.2,1.6,.4,1); white-space: nowrap; }
 #banner .s { font-size: clamp(15px, 2vw, 22px); margin-top: 8px; font-weight: 900; text-shadow: 0 2px 0 rgba(0,0,0,0.6); }
-#banner.combo .b { color: #ff7a3a; font-size: clamp(30px, 5vw, 58px); }
-#banner.level .b { color: #7ae0ff; }
-#banner.legend .b { color: var(--gold); font-size: clamp(38px, 7vw, 84px); }
-#banner.contract .b { color: #8aff6a; font-size: clamp(28px, 4.4vw, 50px); }
-#banner.danger .b { color: #ff5a4a; }
+#banner.k-combo .b { color: #ff7a3a; font-size: clamp(30px, 5vw, 58px); }
+#banner.k-level .b { color: #7ae0ff; }
+#banner.k-legend .b { color: var(--gold); font-size: clamp(38px, 7vw, 84px); }
+#banner.k-contract .b { color: #8aff6a; font-size: clamp(28px, 4.4vw, 50px); }
+#banner.k-danger .b { color: #ff5a4a; }
 #banner.out { opacity: 0; transition: opacity 0.5s; }
 @keyframes bannerin { from { transform: scale(0.3) rotate(-8deg); opacity: 0; } }
 
@@ -176,8 +176,22 @@ button { font-family: var(--title); cursor: pointer; }
 #hint { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); font-size: 17px; padding: 8px 18px; border-radius: 14px; background: rgba(20,10,4,0.7); border: 2px solid rgba(255,201,60,0.6); transition: opacity 0.4s; white-space: nowrap; }
 #hint b { font-family: var(--title); color: var(--gold); font-weight: 400; }
 
-#clicktoplay { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); z-index: 20; font-family: var(--title); font-size: clamp(22px, 3.2vw, 34px); padding: 14px 34px 10px; background: var(--red); color: #fff; border: 4px solid var(--ink); border-radius: 18px; box-shadow: 0 6px 0 rgba(0,0,0,0.4); animation: cta 1s ease-in-out infinite alternate; cursor: pointer; pointer-events: auto; white-space: nowrap; }
+#clicktoplay { position: fixed; left: 50%; top: 60%; transform: translateX(-50%); z-index: 20; font-family: var(--title); font-size: clamp(22px, 3.2vw, 34px); padding: 14px 34px 10px; background: var(--red); color: #fff; border: 4px solid var(--ink); border-radius: 18px; box-shadow: 0 6px 0 rgba(0,0,0,0.4); animation: cta 1s ease-in-out infinite alternate; cursor: pointer; pointer-events: auto; white-space: nowrap; }
 @keyframes cta { to { transform: translateX(-50%) scale(1.06); } }
+
+/* ---- HUD blocks that step aside: feed lines past the free space, and anything a pop-up sits on */
+.feed.cut, #keys .kr.cut, #keys.none { display: none; }
+.feed.yield, #keys.yield, #aiminfo.yield, #banner.yield, #prompt.yield, #hint.yield { opacity: 0 !important; transition: opacity 0.15s; }
+#banner.hidden { display: none; }
+
+/* ---- controls panel (desktop): right side, between the bounties and the weapon; H hides it */
+#keys { position: absolute; right: calc(16px * var(--ui)); top: 220px; transform: scale(var(--ui)); transform-origin: top right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 7px 9px; border-radius: 12px; background: rgba(30, 18, 10, 0.42); transition: opacity 0.2s; }
+#keys .kr { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 13.5px; line-height: 1; white-space: nowrap; }
+#keys .kr > span { margin-right: 4px; }
+#keys .kr i { font-style: normal; opacity: 0.8; margin: 0 -1px; }
+#keys kbd { display: inline-grid; place-items: center; min-width: 21px; height: 21px; padding: 2px 5px 0; font-family: var(--title); font-size: 12px; color: var(--ink); background: #fffaf0; border: 2px solid var(--ink); border-radius: 6px; box-shadow: 0 2px 0 var(--ink); }
+#keys kbd.w { min-width: 44px; font-size: 11px; }
+#keys .ms { width: 17px; height: 24px; filter: drop-shadow(0 2px 0 var(--ink)); }
 
 /* ------------------------------------------------------------------ menus */
 #menu { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(20,10,4,0.35), rgba(20,10,4,0.78)); }
@@ -248,22 +262,30 @@ button { font-family: var(--title); cursor: pointer; }
 
 /* ------------------------------------------------------------------ touch */
 #touch { position: fixed; inset: 0; z-index: 15; pointer-events: none; }
-#touch .t-joy { position: absolute; left: 4vw; bottom: 6vh; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.12); border: 3px solid rgba(255,255,255,0.35); pointer-events: auto; }
-#touch .t-knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: rgba(255,255,255,0.45); }
-#touch .t-look { position: absolute; right: 0; top: 0; width: 55vw; height: 100%; pointer-events: auto; }
-#touch .t-btn { position: absolute; pointer-events: auto; width: 62px; height: 62px; border-radius: 50%; border: 3px solid rgba(0,0,0,0.5); background: rgba(255,255,255,0.25); color: #fff; font-size: 14px; text-shadow: 0 1px 0 #000; }
-#touch .t-btn.on { background: rgba(255,201,60,0.7); }
-#touch .t-fire { right: 5vw; bottom: 16vh; width: 84px; height: 84px; background: rgba(200,50,42,0.6); font-size: 16px; }
-#touch .t-aim { right: calc(5vw + 96px); bottom: 10vh; }
-#touch .t-jump { right: 5vw; bottom: 4vh; width: 54px; height: 54px; }
-#touch .t-reload { right: calc(5vw + 100px); bottom: 26vh; width: 50px; height: 50px; }
-#touch .t-use { right: calc(5vw + 160px); bottom: 18vh; width: 54px; height: 54px; background: rgba(255,201,60,0.5); }
-#touch .t-sense { right: 5vw; bottom: 30vh; width: 50px; height: 50px; }
-#touch .t-focus { right: calc(5vw + 60px); bottom: 36vh; width: 50px; height: 50px; }
-#touch .t-swap { right: 5vw; top: 22vh; width: 50px; height: 50px; }
-#touch .t-crouch { left: calc(4vw + 140px); bottom: 6vh; width: 50px; height: 50px; }
-#touch .t-run { left: calc(4vw + 40px); bottom: calc(6vh + 140px); width: 50px; height: 50px; }
-#touch .t-pause { right: 3vw; top: 3vh; width: 44px; height: 44px; }
+#touch .t-look { position: absolute; inset: 0; pointer-events: auto; }
+/* joystick: solid base and knob (sizes and places come from HUD.layout) */
+#touch .t-joy { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(42,26,14,0.82) 0 58%, rgba(42,26,14,0.72) 60%); border: 3px solid var(--paper); box-shadow: 0 3px 0 rgba(0,0,0,0.45); pointer-events: auto; }
+#touch .t-joy::before { content: ''; position: absolute; inset: 14%; border-radius: 50%; border: 2px dashed rgba(246,234,208,0.45); }
+#touch .t-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fffaf0, var(--paper-d)); border: 3px solid var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,0.4); }
+/* buttons: opaque, an icon and a word on each, colour-coded by job */
+#touch .t-btn { position: absolute; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; width: 54px; height: 54px; border-radius: 30%; border: 3px solid var(--ink); background: #6b3f22; color: #fff; box-shadow: 0 3px 0 rgba(0,0,0,0.5); font-family: var(--title); line-height: 1; touch-action: none; }
+#touch .t-btn svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+#touch .t-btn span { font-size: max(9px, calc(var(--tb, 54px) * 0.19)); letter-spacing: 0.02em; text-shadow: 0 1px 0 rgba(0,0,0,0.5); white-space: nowrap; }
+#touch .t-btn:active, #touch .t-btn.on { filter: brightness(1.25); transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,0.5); }
+#touch .t-btn.on { background: var(--gold); color: var(--ink); }
+#touch .t-btn.on span { text-shadow: none; }
+#touch .t-fire { border-radius: 50%; background: #d23a2c; }
+#touch .t-fire svg { width: 44%; height: 44%; }
+#touch .t-fire span { font-size: max(11px, calc(var(--tf, 84px) * 0.17)); }
+#touch .t-aim { background: #2f7fc0; }
+#touch .t-jump { background: #3f8f2a; }
+#touch .t-use { background: var(--gold); color: var(--ink); }
+#touch .t-use span { text-shadow: none; }
+#touch .t-sense { background: #23798a; }
+#touch .t-focus { background: #7a4aa6; }
+#touch .t-pause { background: var(--ink); color: var(--gold); border-color: var(--gold); }
+/* before the first tap the whole screen is the start button, so the controls wait */
+body.ctaon #touch .t-btn, body.ctaon #touch .t-joy { visibility: hidden; }
 
 @media (max-width: 760px) {
   #contracts { width: 46vw; }
@@ -276,30 +298,23 @@ button { font-family: var(--title); cursor: pointer; }
   #weapon .nm { font-size: 16px; }
 }
 
-/* ---------- touch layout: keep the thumbs' zones clear ---------- */
+/* ---------- touch HUD: geometry is set by HUD.layout() from the real screen and safe area ---------- */
 body.touch #modes, body.touch #weapon .slots, body.touch #contracts .head { display: none; }
-body.touch #contracts { right: auto; left: 50%; transform: translateX(-50%); top: 76px; width: min(300px, 46vw); }
+body.touch #contracts { right: auto; left: 50%; transform: translateX(-50%); width: min(300px, 46vw); }
 body.touch #contracts .contract ~ .contract { display: none; }
-body.touch #weapon { right: 64px; top: 10px; bottom: auto; }
+body.touch #topleft { transform: scale(var(--ts, 0.8)); transform-origin: top left; }
+body.touch #weapon { bottom: auto; }
 body.touch #weapon .nm { font-size: 16px; }
-body.touch #stats { top: 128px; bottom: auto; width: 150px; gap: 4px; }
-body.touch #touch .t-run { left: calc(4vw + 140px); bottom: calc(6vh + 62px); }
-body.touch #prompt { top: calc(50% + 46px); }
-body.touch #hint { bottom: auto; top: calc(50% + 26px); font-size: 14px; white-space: normal; max-width: 44vw; text-align: center; padding: 6px 12px; }
-body.touch #feed { top: 160px; font-size: 12px; }
-body.touch #feed > :nth-child(n+3) { display: none; }
-@media (max-height: 460px) {
-  body.touch #topleft { transform: scale(0.78); transform-origin: top left; }
-  body.touch #stats { top: 104px; }
-  body.touch #region { top: 46px; font-size: 13px; }
-  body.touch #compass { height: 32px; }
-  body.touch #contracts { top: 64px; }
-  body.touch #touch .t-joy { width: 112px; height: 112px; }
-  body.touch #touch .t-crouch { left: calc(4vw + 122px); }
-  body.touch #touch .t-run { left: calc(4vw + 122px); bottom: calc(6vh + 58px); }
-  body.touch #banner { top: 104px; max-width: 60vw; }
-  body.touch #feed { top: 162px; }
-}
+body.touch #stats { bottom: auto; gap: 4px; }
+body.touch #compass { height: 32px; }
+body.touch #region { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+body.touch #feed { font-size: 12px; }
+body.touch .feed { white-space: normal; padding: 4px 10px; }
+body.touch #prompt { top: calc(50% + 46px); max-width: var(--midw, 60vw); white-space: normal; text-align: center; justify-content: center; }
+body.touch #hint { left: 50%; transform: translateX(-50%); white-space: normal; text-align: center; font-size: 13px; padding: 5px 12px; border-width: 1px; }
+body.touch #banner { max-width: var(--topw, 60vw); }
+body.touch #banner .b { white-space: normal; }
+body.touch #aiminfo { white-space: normal; }
 
 /* free-look fallback: hide the cursor while hunting (the HUD crosshair is the aim point) */
 body.freelook.looking #game { cursor: none; }
@@ -372,32 +387,10 @@ html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; 
 /* touch HUD: smaller text that stays out of the middle of the view */
 body.touch #banner .b { font-size: min(30px, 6.5vw); }
 body.touch #banner .s { font-size: 12px; }
-body.touch #banner { max-width: 90vw; }
 body.touch #aiminfo { font-size: 11px; left: calc(50% + 26px); }
 body.touch #aiminfo .nm { font-size: 13px; }
 body.touch .wl { font-size: 11px; }
-body.touch #hint { top: auto; bottom: 8px; font-size: 12px; max-width: 42vw; padding: 4px 10px; border-width: 1px; }
 body.touch #prompt { font-size: 14px; }
-
-/* touch HUD in portrait: two compact top columns, buttons that never overlap */
-@media (orientation: portrait) {
-  body.touch #topleft { left: 10px; top: 10px; transform: scale(0.66); transform-origin: top left; }
-  body.touch #stats { left: 10px; top: 88px; width: 118px; gap: 3px; }
-  body.touch #compass { left: 140px; right: 58px; width: auto; transform: none; top: 10px; height: 30px; }
-  body.touch #region { left: 140px; right: 58px; transform: none; top: 44px; font-size: 12px; text-align: center; overflow: hidden; }
-  body.touch #weapon { top: 66px; right: 10px; }
-  body.touch #weapon .nm { font-size: 13px; }
-  body.touch #contracts { left: 10px; top: 144px; transform: none; width: 58vw; }
-  body.touch #feed { top: 196px; left: 10px; font-size: 11px; max-width: 62vw; }
-  body.touch #hint { bottom: auto; top: 238px; left: 10px; transform: none; max-width: 62vw; text-align: left; }
-  body.touch #banner { top: 180px; }
-  body.touch #banner .s { display: none; }
-  body.touch #prompt { top: calc(50% + 40px); }
-  body.touch #touch .t-use { right: auto; left: calc(4vw + 20px); bottom: calc(6vh + 124px); }
-  body.touch #touch .t-run { left: calc(4vw + 124px); bottom: calc(6vh + 58px); }
-  body.touch #touch .t-crouch { left: calc(4vw + 124px); bottom: 6vh; }
-  body.touch #touch .t-joy { width: 112px; height: 112px; }
-}
 
 
 /* ================================================================== scaling, ads, menus v2 */
@@ -405,13 +398,13 @@ body.touch #prompt { font-size: 14px; }
 body:not(.touch) #topleft { left: calc(16px * var(--ui)); top: calc(14px * var(--ui)); transform: scale(var(--ui)); transform-origin: top left; }
 body:not(.touch) #compass { top: calc(12px * var(--ui)); width: min(520px, calc(54vw / var(--ui))); transform: translateX(-50%) scale(var(--ui)); transform-origin: top center; }
 body:not(.touch) #region { top: calc(54px * var(--ui)); transform: translateX(-50%) scale(var(--ui)); transform-origin: top center; }
-body:not(.touch) #contracts { right: calc(16px * var(--ui)); top: calc(14px * var(--ui)); width: min(300px, calc(34vw / var(--ui))); transform: scale(var(--ui)); transform-origin: top right; }
+body:not(.touch) #contracts { right: calc(16px * var(--ui)); top: calc(14px * var(--ui)); width: min(300px, calc(28vw / var(--ui))); transform: scale(var(--ui)); transform-origin: top right; }
 body:not(.touch) #feed { left: calc(16px * var(--ui)); top: calc(140px * var(--ui)); transform: scale(var(--ui)); transform-origin: top left; }
 body:not(.touch) #stats { left: calc(16px * var(--ui)); bottom: calc(16px * var(--ui)); transform: scale(var(--ui)); transform-origin: bottom left; }
 body:not(.touch) #weapon { right: calc(16px * var(--ui)); bottom: calc(16px * var(--ui)); transform: scale(var(--ui)); transform-origin: bottom right; }
 body:not(.touch) #banner { top: max(24%, calc(200px * var(--ui))); transform: translateX(-50%) scale(var(--ui)); transform-origin: top center; }
 body:not(.touch) #banner .b { font-size: clamp(30px, 4vw, 58px); }
-body:not(.touch) #banner.legend .b { font-size: clamp(36px, 5.4vw, 72px); }
+body:not(.touch) #banner.k-legend .b { font-size: clamp(36px, 5.4vw, 72px); }
 body:not(.touch) #hint { bottom: calc(96px * var(--ui)); transform: translateX(-50%) scale(var(--ui)); transform-origin: bottom center; }
 body:not(.touch) #prompt { top: calc(50% + 70px * var(--ui)); transform: translateX(-50%) scale(var(--ui)); transform-origin: top center; }
 body:not(.touch) #aiminfo { left: calc(50% + 40px * var(--ui)); transform: scale(var(--ui)); transform-origin: top left; }
@@ -423,8 +416,6 @@ body:not(.touch) #clicktoplay { font-size: calc(clamp(22px, 2.6vw, 34px) * var(-
 .mapwrap { width: min(calc((100vh - var(--ad-b, 0px)) * 0.74 / var(--uim)), calc((100vw - var(--ad-r, 0px)) * 0.86 / var(--uim))); }
 /* small desktop windows (e.g. Chromebooks): keep the HUD readable and uncluttered */
 @media (max-height: 520px) {
-  body:not(.touch) #feed > :nth-child(n+4) { display: none; }
-  body:not(.touch) #feed { top: calc(118px * var(--ui)); }
   body:not(.touch) #contracts .contract ~ .contract ~ .contract { display: none; }
   body:not(.touch) #hint { bottom: calc(70px * var(--ui)); }
 }
@@ -463,9 +454,11 @@ body.touch .bar label { font-size: 11px; }
 /* ---- video ad: block the whole UI until the ad finishes or fails */
 #adwait { position: fixed; inset: 0; z-index: 60; background: rgba(20, 10, 4, 0.45); display: grid; place-items: center; cursor: progress; }
 #adwait .chip { font-family: var(--title); font-size: 20px; color: var(--gold); padding: 12px 20px 8px; }
+#adwait.pending { background: transparent; }
+#adwait.pending .chip { visibility: hidden; }
 
 /* ---- toasts (work over menus too) */
-.tst { position: fixed; left: 50%; top: calc(12px + var(--sa-t)); transform: translateX(-50%); z-index: 55; background: rgba(30, 18, 10, 0.92); color: #fff; border: 3px solid var(--gold); border-radius: 14px; padding: 8px 16px; font-weight: 800; font-size: 15px; box-shadow: var(--shadow); max-width: 92vw; text-align: center; animation: feedin 0.3s; pointer-events: none; }
+.tst { position: fixed; left: 50%; top: calc(12px + var(--sa-t)); transform: translateX(-50%); z-index: 55; max-width: calc(92vw - 2 * var(--ad-r, 0px)); background: rgba(30, 18, 10, 0.92); color: #fff; border: 3px solid var(--gold); border-radius: 14px; padding: 8px 16px; font-weight: 800; font-size: 15px; box-shadow: var(--shadow); text-align: center; animation: feedin 0.3s; pointer-events: none; }
 .tst b { color: var(--gold); }
 .tst.out { opacity: 0; transition: opacity 0.4s; }
 #modes .boosts { display: flex; gap: 4px; flex-wrap: wrap; padding: 0; background: none; opacity: 1; }
@@ -477,7 +470,7 @@ body.cine #hud, body.cine #touch, body.cine #clicktoplay, body.cine #scope, body
 body.intitle #hud, body.intitle #touch, body.intitle #clicktoplay { display: none !important; }
 
 /* ---- in-game banners: menu screens only, in their own reserved space (never over UI, never in gameplay) */
-.cg-ad { position: fixed; z-index: 35; overflow: hidden; border-radius: 6px; }
+.cg-ad { position: fixed; z-index: 58; overflow: hidden; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
 #cg-banner { bottom: calc(10px + var(--sa-b)); }
 body.ad-bottom #menu { padding-bottom: calc(var(--ad-b) + var(--sa-b)); }
 body.ad-side #menu { padding-right: var(--ad-r); }
@@ -511,12 +504,7 @@ body.ad-side #menu { padding-right: var(--ad-r); }
 .board .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .blist { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 
-/* ---- touch: keep important UI inside the device safe area (CrazyGames app is edge to edge) */
-body.touch #hud { padding: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); }
-body.touch #topleft { margin-left: var(--sa-l); margin-top: var(--sa-t); }
-body.touch #weapon, body.touch #contracts { margin-right: var(--sa-r); margin-top: var(--sa-t); }
-body.touch #touch .t-joy { margin-left: var(--sa-l); margin-bottom: var(--sa-b); }
-body.touch #touch .t-fire, body.touch #touch .t-pause, body.touch #touch .t-swap, body.touch #touch .t-jump { margin-right: var(--sa-r); }
+/* ---- touch: every block is placed inside the device safe area by HUD.layout() (CrazyGames app is edge to edge) */
 
 /* ---- compact screens (phones, Chromebooks): readable sizes, everything reachable */
 @media (max-height: 540px), (max-width: 560px) {
@@ -565,4 +553,130 @@ body.ad-bottom #hud, body.ad-side #hud, body.ad-bottom #touch, body.ad-side #tou
   body.ad-bottom .daily .gi { font-size: 18px; }
   body.ad-bottom .tp-row { gap: 6px; }
   body.ad-bottom .tp-row .btn { font-size: 13px; padding: 5px 10px 2px; }
+}
+
+/* ================================================================== menus v3: every screen fits one screen */
+/* --fit: a last small scale-down from Menus.fit() when a panel would still need scrolling */
+.panel { transform: scale(calc(var(--uim) * var(--fit, 1))); max-height: calc((100vh - var(--ad-b, 0px)) * 0.92 / (var(--uim) * var(--fit, 1))); width: min(980px, calc((100vw - var(--ad-r, 0px)) * 0.95 / (var(--uim) * var(--fit, 1)))); }
+@supports (height: 100dvh) {
+  .panel { max-height: calc((100dvh - var(--ad-b, 0px)) * 0.92 / (var(--uim) * var(--fit, 1))); }
+}
+
+/* shop & boosts: ONE scrolling area only (the card row slides sideways, the panel never scrolls) */
+.scr-shop .cards, .scr-boosts .cards { display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; gap: 10px; padding: 2px 2px 10px; }
+.scr-shop .card, .scr-boosts .card { flex: 0 0 212px; scroll-snap-align: start; }
+.scr-shop .card .statl { grid-template-columns: 52px 1fr 52px 1fr; gap: 3px 6px; }
+.scr-shop .card .ds, .scr-boosts .card .ds { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; flex: 0 0 auto; }
+.scr-shop .tabs { margin: 10px 0 8px; }
+@media (max-height: 640px) {
+  .scr-shop .dewey.shopd { padding: 4px 12px; }
+  .scr-shop .dewey.shopd .face { font-size: 26px; }
+  .scr-shop .dewey.shopd .say { font-size: 13px; }
+  .scr-shop .card .ds, .scr-boosts .card .ds { -webkit-line-clamp: 2; }
+}
+@media (max-height: 460px) {
+  .scr-shop .dewey.shopd { position: absolute; right: 52px; top: 8px; padding: 2px 10px; }
+  .scr-shop .dewey.shopd .say, .scr-shop .dewey.shopd .face { display: none; }
+  .scr-shop .card .ds { display: none; }
+  .scr-shop .card .nm { font-size: 14px; }
+  .scr-shop .card .ic { font-size: 18px; top: 4px; }
+  .scr-shop .card { gap: 3px; padding: 6px 8px; flex-basis: 196px; }
+  .scr-boosts .card { flex-basis: 178px; padding: 6px 8px; gap: 3px; }
+  .scr-boosts .card .ic { font-size: 18px; }
+  .scr-boosts .card .nm { font-size: 14px; }
+  .scr-boosts .panel .sub, .scr-boosts > .sub { display: none; }
+}
+
+/* bounty board: the three bounties side by side */
+.scr-board .blist { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.scr-board .blist .contract { margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.scr-board .blist .contract .acts { margin-top: auto; }
+@media (orientation: portrait) and (max-width: 600px) { .scr-board .blist { grid-template-columns: 1fr; } }
+@media (max-height: 460px) {
+  .scr-board > .sub { display: none; }
+  .scr-board .dewey { padding: 4px 10px; }
+  .scr-board .dewey .face { font-size: 22px; }
+}
+
+/* map: the legend sits next to the map */
+.mapbox { display: flex; gap: 16px; align-items: center; justify-content: center; }
+.scr-map .mapwrap { margin: 0; flex: none; width: min(calc((100vh - var(--ad-b, 0px)) * 0.92 / var(--uim) - 96px), calc((100vw - var(--ad-r, 0px)) * 0.95 / var(--uim) - 250px)); }
+.scr-map .legend { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; font-size: 15px; min-width: 170px; }
+.scr-map .legend h2 { margin: 0 0 2px; }
+.scr-map .legend span { display: flex; align-items: center; gap: 8px; }
+.scr-map .legend i { font-style: normal; width: 24px; text-align: center; font-size: 18px; }
+.scr-map h1 { margin-bottom: 8px; }
+.scr-map { width: auto !important; max-width: min(980px, calc((100vw - var(--ad-r, 0px)) * 0.95 / var(--uim))); }
+@media (max-height: 540px), (max-width: 560px) {
+  .scr-map .mapwrap { width: min(calc((100vh - var(--ad-b, 0px)) * 0.92 / var(--uim) - 66px), calc((100vw - var(--ad-r, 0px)) * 0.95 / var(--uim) - 200px)); }
+  .scr-map .legend { font-size: 12px; gap: 4px; min-width: 140px; }
+  .scr-map .legend i { font-size: 14px; width: 18px; }
+  .scr-map h1 { margin-bottom: 4px; }
+}
+@media (orientation: portrait) {
+  .mapbox { flex-direction: column; gap: 8px; }
+  .scr-map .mapwrap { width: min(calc((100vw - var(--ad-r, 0px)) * 0.95 / var(--uim) - 40px), calc((100vh - var(--ad-b, 0px)) * 0.92 / var(--uim) - 230px)); }
+  .scr-map .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+  .scr-map .legend h2 { display: none; }
+}
+
+/* hunting log: dense grids, every critter and legend on one screen */
+.scr-log .log { grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.scr-log .log + h2 + .log { grid-template-columns: repeat(6, 1fr); }
+.scr-log h2 { margin: 10px 0 6px; }
+@media (max-height: 640px) {
+  .scr-log .log .e { padding: 4px; font-size: 11px; }
+  .scr-log .log .e .i { font-size: 22px; line-height: 1.1; }
+  .scr-log .log .e .n { font-size: 12px; }
+  .scr-log h2 { margin: 6px 0 4px; font-size: 16px; }
+}
+@media (max-height: 460px) {
+  .scr-log > .sub { display: none; }
+  .scr-log .log { gap: 4px; }
+  .scr-log .log .e { padding: 2px 3px; border-width: 2px; border-radius: 9px; line-height: 1.15; }
+  .scr-log .log .e .i { font-size: 17px; }
+  .scr-log .log .e .n { font-size: 11px; }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .scr-log .log { grid-template-columns: repeat(3, 1fr); }
+  .scr-log .log + h2 + .log { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* settings & controls: two columns side by side */
+.scr-settings .settings { grid-template-columns: auto 1fr auto 1fr; gap: 12px 18px; }
+.controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px 18px; font-weight: 800; }
+.controls .cr { display: flex; align-items: center; gap: 10px; }
+.controls .cr kbd { min-width: 96px; flex: none; }
+.tips { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-weight: 800; font-size: 13px; opacity: 0.85; }
+.tips b { font-family: var(--title); font-weight: 400; color: var(--wood); font-size: 17px; width: 100%; }
+@media (max-height: 540px), (max-width: 560px) {
+  .controls { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 3px 12px; }
+  .controls .cr kbd { min-width: 80px; }
+  .tips { margin-top: 6px; font-size: 11px; gap: 2px 12px; }
+  .tips b { font-size: 14px; }
+  .scr-settings .settings { gap: 6px 12px; }
+}
+@media (max-height: 420px) { .tips { display: none; } }
+@media (orientation: portrait) and (max-width: 600px) {
+  .scr-settings .settings { grid-template-columns: auto 1fr; }
+}
+
+/* main menu on short screens (phones in landscape): logo left, actions right */
+@media (max-height: 500px) and (orientation: landscape) {
+  .titlep { max-width: none; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr); grid-template-areas: 'head main' 'sub main' 'row row'; column-gap: 16px; align-items: center; text-align: left; }
+  .titlep .tp-head { grid-area: head; justify-content: flex-start; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .titlep .who { position: static; }
+  .titlep > .sub { grid-area: sub; margin: 4px 0 0; }
+  .titlep .tp-main { grid-area: main; margin: 0; }
+  .titlep .tp-row { grid-area: row; margin-top: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .titlep .tp-row .btn { padding-left: 6px; padding-right: 6px; }
+  .titlep .daily { flex-wrap: wrap; justify-content: center; }
+}
+
+/* short-lived screens (trophy, knocked out) never carry banners: centred, compact */
+@media (max-height: 460px) {
+  .scr-trophy .big, .scr-death .big { font-size: 34px; }
+  .scr-trophy .tname { font-size: 24px; margin-top: 2px; }
+  .scr-trophy .sub { margin-bottom: 2px; }
+  .scr-trophy .row, .scr-death .row { margin-top: 6px; }
 }

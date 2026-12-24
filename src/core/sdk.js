@@ -17,16 +17,36 @@ const state = {
   banners: {},
   bannersOff: false,
   bannerListeners: [],
+  tried: false,
 };
 
 const urlMute = /[?&]muteAudio=true/.test(location.search);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** resolves with the promise's value, or `fallback` after `ms` (nothing at boot may hang on the SDK) */
+const within = (p, ms, fallback) => Promise.race([Promise.resolve(p).catch(() => fallback), wait(ms).then(() => fallback)]);
+/**
+ * The SDK <script> loads async (index.html), so an ad blocker that blocks or stalls it can never
+ * hold up the page: the loading screen shows at once and the game starts without the SDK.
+ */
+async function sdkScript(ms) {
+  const t0 = performance.now();
+  for (;;) {
+    const cg = window.CrazyGames && window.CrazyGames.SDK;
+    if (cg) return cg;
+    if (window.__cgSdk === 'fail' || performance.now() - t0 > ms) return null;
+    await wait(40);
+  }
+}
 
 export const SDK = {
   get env() { return state.env; },
   get available() { return !!state.sdk && state.env !== 'disabled'; },
   get adPlaying() { return state.adPlaying; },
   get adBusy() { return state.adRequested; },
-  get adblock() { return state.adblock; },
+  /** true when an ad blocker is on (or the SDK itself was blocked): video rewards are then unavailable */
+  get adblock() { return !this.adPreview && (state.adblock || window.__cgSdk === 'fail'); },
+  /** no video ads this session (ad blocker, or the SDK never came up): video buttons are shown as off */
+  get videosOff() { return !this.adPreview && (this.adblock || (state.tried && !state.sdk)); },
   get settings() { return state.settings; },
   get user() { return state.user; },
   get gameplayOn() { return state.gameplay; },
@@ -44,9 +64,13 @@ export const SDK = {
   },
 
   async init() {
+    try { return await this._init(); } finally { state.tried = true; }
+  },
+
+  async _init() {
     if (urlMute) state.settings.muteAudio = true;
     try {
-      const cg = window.CrazyGames && window.CrazyGames.SDK;
+      const cg = await sdkScript(6000);
       if (!cg) return false;
       await Promise.race([cg.init(), new Promise((_, rej) => setTimeout(() => rej(new Error('sdk timeout')), 6000))]);
       state.sdk = cg;
@@ -64,7 +88,7 @@ export const SDK = {
       try { state.systemInfo = cg.user && cg.user.systemInfo ? cg.user.systemInfo : null; } catch (e) { /* ignore */ }
       // adblock status (async; rewarded buttons show a notice when an ad blocker is detected)
       try {
-        if (cg.ad && cg.ad.hasAdblock) Promise.resolve(cg.ad.hasAdblock()).then((r) => { state.adblock = !!r; }).catch(() => {});
+        if (cg.ad && cg.ad.hasAdblock) Promise.resolve(cg.ad.hasAdblock()).then((r) => { state.adblock = !!r; if (r) this._bannersOff(); }).catch(() => {});
       } catch (e) { /* ignore */ }
       // auth: the user is fetched once here and again only when the auth state changes
       try {
@@ -87,7 +111,7 @@ export const SDK = {
 
   async fetchUser() {
     if (!this.accountsAvailable) { state.user = null; return null; }
-    try { state.user = (await state.sdk.user.getUser()) || null; } catch (e) { state.user = null; }
+    try { state.user = (await within(state.sdk.user.getUser(), 3000, null)) || null; } catch (e) { state.user = null; }
     return state.user;
   },
 
@@ -139,10 +163,11 @@ export const SDK = {
   requestAd(type, hooks = {}) {
     if (state.adRequested) { hooks.onEnd && hooks.onEnd(false, { code: 'busy' }); return; }
     state.adRequested = true;
-    let ended = false;
+    let ended = false, started = false, guard = null;
     const done = (ok, err) => {
       if (ended) return;
       ended = true;
+      clearTimeout(guard);
       state.adPlaying = false;
       state.adRequested = false;
       try { hooks.onEnd && hooks.onEnd(ok, err); } catch (e) { console.error(e); }
@@ -150,13 +175,22 @@ export const SDK = {
     if (!this.available) {
       // ad preview (test builds): simulate a short video so every ad moment is visible
       if (this.adPreview) { hooks.onStart && hooks.onStart(); setTimeout(() => done(true), type === 'rewarded' ? 2200 : 1800); return; }
-      if (type === 'rewarded') { hooks.onStart && hooks.onStart(); setTimeout(() => done(true), 400); }
-      else setTimeout(() => done(false, { code: 'noSdk' }), 0);
+      // no SDK (blocked or offline): no video, so no reward; the game simply carries on
+      setTimeout(() => done(false, { code: 'noSdk' }), 0);
       return;
     }
+    // watchdog: an ad that never starts (blocked request) or never reports back can't freeze the game
+    guard = setTimeout(() => { if (!started) done(false, { code: 'timeout' }); }, 12000);
     try {
       state.sdk.ad.requestAd(type, {
-        adStarted: () => { state.adPlaying = true; try { hooks.onStart && hooks.onStart(); } catch (e) { console.error(e); } },
+        adStarted: () => {
+          if (ended) return;
+          started = true;
+          state.adPlaying = true;
+          clearTimeout(guard);
+          guard = setTimeout(() => done(false, { code: 'timeout' }), 150000);
+          try { hooks.onStart && hooks.onStart(); } catch (e) { console.error(e); }
+        },
         adFinished: () => done(true),
         adError: (err) => { if (!err || err.code !== 'adCooldown') console.warn('[sdk] ad error', err); done(false, err); },
       });
@@ -166,56 +200,88 @@ export const SDK = {
   },
 
   // ---- in-game banners (menu screens only, never during gameplay: see syncBanner in main.js)
-  /** true once CrazyGames says banners can't run this session (Basic Launch, Kids mode, mobile app, refresh cap) */
+  /** true once CrazyGames says banners can't run this session (Basic Launch, Kids mode, mobile app, refresh cap, ad blocker) */
   get bannersOff() { return state.bannersOff; },
   /** fn() runs once banners turn out to be unavailable, so the reserved space can be released */
   onBannersOff(fn) { state.bannerListeners.push(fn); },
-  /** test builds outside CrazyGames (window.__adPreview): show where every ad goes, with placeholders */
-  get adPreview() { return !this.available && !!window.__adPreview; },
+  _bannersOff() {
+    if (state.bannersOff) return;
+    state.bannersOff = true;
+    state.bannerListeners.forEach((f) => { try { f(); } catch (err) { /* ignore */ } });
+  },
+  /** test builds outside CrazyGames (window.__adPreview or ?adpreview): show where every ad goes */
+  get adPreview() { return !this.available && (!!window.__adPreview || /[?&]adpreview/.test(location.search)); },
+  /** debug: per-container banner state */
+  get bannerState() { return state.banners; },
   /**
-   * Fills the container `id` (already on screen at its final size). opts: { width, height } for a fixed
-   * size, or { responsive: true } to let CrazyGames pick the best-paying size that fits the container.
-   * Returns true when a banner is (or will be) showing.
+   * The container `id` is on screen at its final size (opts.size 'WxH'). A banner that is still
+   * loaded shows again at once (hidden containers keep theirs); a new one is requested when there is
+   * none yet or the shown one is older than the 20 s refresh limit. Requests wait a moment for the
+   * screen to settle, and failed ones are retried (not visible yet: fast, cooldown / no fill: 21 s).
    */
   showBanner(id, opts = {}) {
     if (this.adPreview) {
       const el = document.getElementById(id);
-      if (el) el.innerHTML = `<div class="adph"><b>AD</b><span>CrazyGames banner<br>${el.offsetWidth}×${el.offsetHeight}</span></div>`;
+      if (el && !el.firstChild) el.innerHTML = `<div class="adph"><b>AD</b><span>CrazyGames banner<br>${el.offsetWidth}×${el.offsetHeight}</span></div>`;
       return true;
     }
     if (!this.available || !state.sdk.banner || state.bannersOff) return false;
-    const B = state.banners[id] || (state.banners[id] = { shown: false, lastReq: -1e9, retry: null });
-    if (B.shown) return true;
-    B.shown = true;
-    const go = () => {
-      B.retry = null;
-      if (!B.shown) return;
-      B.lastReq = performance.now();
-      try {
-        const api = state.sdk.banner;
-        const p = opts.responsive && api.requestResponsiveBanner ? api.requestResponsiveBanner(id) : api.requestBanner({ id, width: opts.width, height: opts.height });
-        if (p && p.catch) p.catch((e) => {
-          const code = e && e.code;
-          if (code === 'bannersDisabled' || code === 'bannersDisabledBasicLaunch' || code === 'bannersDisabledMobileApp' || code === 'maxRefreshReached') {
-            if (!state.bannersOff) { state.bannersOff = true; state.bannerListeners.forEach((f) => { try { f(); } catch (err) { /* ignore */ } }); }
-          }
-          else if ((code === 'bannerCooldown' || code === 'unfilled' || code === 'notVisible') && B.shown && !B.retry) B.retry = setTimeout(go, 21000);
-        });
-      } catch (e) { /* ignore */ }
-    };
-    // CrazyGames needs 20 s between requests for the same container
-    const wait = Math.max(0, 21000 - (performance.now() - B.lastReq));
-    if (wait > 0) B.retry = setTimeout(go, wait); else go();
+    const B = state.banners[id] || (state.banners[id] = { wanted: false, filled: false, lastReq: -1e9, retry: null, fails: 0, size: '' });
+    if (opts.size && B.size && B.size !== opts.size) this.clearBanner(id);
+    B.size = opts.size || B.size;
+    B.wanted = true;
+    if (B.retry) return true; // a request is already on its way
+    const age = performance.now() - B.lastReq;
+    if (B.filled && age < 21000) return true; // the loaded banner shows again right away
+    this._queueBanner(id, opts, Math.max(350, B.filled ? 21000 - age : 0));
     return true;
   },
+  _queueBanner(id, opts, delay) {
+    const B = state.banners[id];
+    clearTimeout(B.retry);
+    B.retry = setTimeout(() => this._requestBanner(id, opts), delay);
+  },
+  _requestBanner(id, opts) {
+    const B = state.banners[id];
+    B.retry = null;
+    if (!B.wanted || state.bannersOff) return;
+    const el = document.getElementById(id);
+    if (!el || !el.getClientRects().length) return;
+    // CrazyGames needs 20 s between requests for one container
+    const age = performance.now() - B.lastReq;
+    if (age < 21000) { this._queueBanner(id, opts, 21000 - age); return; }
+    B.lastReq = performance.now();
+    const ok = () => { B.filled = true; B.fails = 0; };
+    const fail = (e) => {
+      const code = e && e.code;
+      if (code === 'bannersDisabled' || code === 'bannersDisabledBasicLaunch' || code === 'bannersDisabledMobileApp' || code === 'maxRefreshReached') { this._bannersOff(); return; }
+      if (!B.wanted) return;
+      B.fails++;
+      if (code === 'notVisible') { B.lastReq = -1e9; this._queueBanner(id, opts, Math.min(21000, 1200 * 2 ** (B.fails - 1))); }
+      else if (code === 'videoAdPlaying') { B.lastReq = -1e9; this._queueBanner(id, opts, 3000); }
+      else this._queueBanner(id, opts, 21000);
+    };
+    try {
+      const api = state.sdk.banner;
+      const p = opts.responsive && api.requestResponsiveBanner ? api.requestResponsiveBanner(id) : api.requestBanner({ id, width: opts.width, height: opts.height });
+      if (p && p.then) p.then(ok, fail); else ok();
+    } catch (e) { fail(e); }
+  },
+  /** the container left the screen: keep its banner (shown again instantly next time), stop requests */
   hideBanner(id) {
+    const B = state.banners[id];
+    if (!B) return;
+    B.wanted = false;
+    if (B.retry) { clearTimeout(B.retry); B.retry = null; }
+  },
+  /** remove the banner for good (container resized, or banners switched off) */
+  clearBanner(id) {
     if (this.adPreview) { const el = document.getElementById(id); if (el) el.innerHTML = ''; return; }
     const B = state.banners[id];
     if (!B) return;
     if (B.retry) { clearTimeout(B.retry); B.retry = null; }
-    if (!B.shown) return;
-    B.shown = false;
-    try { state.sdk && state.sdk.banner && state.sdk.banner.clearBanner(id); } catch (e) { /* ignore */ }
+    if (B.filled) { try { state.sdk && state.sdk.banner && state.sdk.banner.clearBanner(id); } catch (e) { /* ignore */ } }
+    B.filled = false;
   },
 
   // ---- persistent data: the CrazyGames Data module is the single source of truth on CrazyGames

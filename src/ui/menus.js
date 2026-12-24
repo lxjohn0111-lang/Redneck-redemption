@@ -68,18 +68,37 @@ export class Menus {
     if (!fn) return;
     const p = fn.call(this, this.arg);
     p.dataset.screen = this.open;
+    p.classList.add('scr-' + this.open);
     this.root.appendChild(p);
     if (keep) {
       p.scrollTop = keep.top;
       p.querySelectorAll('.cards').forEach((c, i) => { if (keep.left[i]) c.scrollLeft = keep.left[i]; });
     }
     this.game.syncBanner && this.game.syncBanner();
+    this.fit();
+  }
+
+  /**
+   * One screen, no scrolling: if a panel is still taller than the space beside the banner slots,
+   * it is scaled down just enough to fit (the layouts are compact first, so this stays small).
+   */
+  fit() {
+    const p = this.root.querySelector('.panel');
+    if (!p) return;
+    p.style.setProperty('--fit', 1);
+    let f = 1;
+    for (let i = 0; i < 4; i++) {
+      const need = p.scrollHeight, have = p.clientHeight;
+      if (need <= have + 1) break;
+      f = Math.max(0.6, f * (have / need) * 0.995);
+      p.style.setProperty('--fit', f.toFixed(3));
+    }
   }
 
   /** a rewarded-ad button: clear video icon, cooldown timer after claiming, notice with ad blockers */
   _rw(id, label, arg = '', big = false) {
     const cls = `btn ${big ? '' : 'small '}ad`;
-    if (SDK.adblock) return `<button class="${cls}" disabled title="Video rewards are unavailable while an ad blocker is on">${VIDEO_ICON} Ad blocked</button>`;
+    if (SDK.videosOff) return `<button class="${cls}" disabled title="Video rewards are unavailable right now">${VIDEO_ICON} ${SDK.adblock ? 'Ad blocked' : 'No video'}</button>`;
     const cd = this.game.rewards.cooldown(id);
     if (cd > 0) return `<button class="${cls}" disabled data-cd="${id}" title="Available again soon">${VIDEO_ICON} ${fmtCd(cd)}</button>`;
     return `<button class="${cls}" data-act="rw" data-arg="${id}${arg !== '' ? ':' + arg : ''}" title="Watch a short video ad for this reward">${VIDEO_ICON} ${label}</button>`;
@@ -232,9 +251,10 @@ export class Menus {
   }
 
   _adNote() {
+    if (!SDK.videosOff) return '';
     return SDK.adblock
       ? '<div class="note">🚫 Video rewards are unavailable because an ad blocker was detected. You can still buy boosts with cash!</div>'
-      : '';
+      : '<div class="note">📺 Video rewards are unavailable right now. You can still buy boosts with cash!</div>';
   }
 
   _boosts() {
@@ -358,7 +378,7 @@ export class Menus {
     const g = this.game;
     const pen = g.progress.deathPenalty();
     // the keep-your-cash video is a special offer: not on every knock-out (cooldown hides it)
-    const offer = pen > 0 && !SDK.adblock && g.rewards.cooldown('revive') <= 0;
+    const offer = pen > 0 && !SDK.videosOff && g.rewards.cooldown('revive') <= 0;
     const p = el('div', 'panel death');
     p.innerHTML = `<div class="big outlined">${arg && arg.title ? arg.title : 'Knocked Out!'}</div>
       <div class="sub" style="margin-top:10px;font-size:18px">${arg && arg.by ? `A ${arg.by} got the better of you.` : 'The wilderness won this round.'} Dewey dragged you back to camp.</div>
@@ -454,8 +474,10 @@ export class Menus {
     // compass rose
     label(N - 34, 34, 'N', 26);
     wrap.appendChild(cv);
-    p.appendChild(wrap);
-    p.appendChild(el('div', 'legend', '<span>⛺ Camp & Dewey</span><span>🪜 Hunting stand</span><span>⭐ Legendary</span><span>🔪 Unharvested</span><span>🛖 Old cabin</span>'));
+    const box = el('div', 'mapbox');
+    box.appendChild(wrap);
+    box.appendChild(el('div', 'legend', `<h2>Legend</h2><span><i style="color:#ff3a2a">▲</i> You</span><span><i>⛺</i> Camp & Dewey</span><span><i>🪜</i> Hunting stand</span><span><i>⭐</i> Legendary${L && !L.dead ? `: ${L.legendary.name}` : ''}</span><span><i>🔪</i> Unharvested</span><span><i>🛖</i> Old cabin</span><span><i>🛶</i> Dock</span>`));
+    p.appendChild(box);
     return p;
   }
 
@@ -497,12 +519,13 @@ export class Menus {
       <label>Effects volume</label><input type="range" min="0" max="1" step="0.05" value="${S.sfx}" data-k="sfx">
       <label>Invert look</label><select data-k="invertY"><option value="false" ${!S.invertY ? 'selected' : ''}>Off</option><option value="true" ${S.invertY ? 'selected' : ''}>On</option></select>
       <label>Graphics quality</label><select data-k="quality">${['auto', 'low', 'medium', 'high'].map((q) => `<option value="${q}" ${S.quality === q ? 'selected' : ''}>${q[0].toUpperCase() + q.slice(1)}</option>`).join('')}</select>
+      ${g.input.isTouch ? '' : `<label>Controls panel (H)</label><select data-k="keysPanel"><option value="true" ${S.keysPanel !== false ? 'selected' : ''}>On</option><option value="false" ${S.keysPanel === false ? 'selected' : ''}>Off</option></select>`}
       <label>Tutorial hints</label><select data-k="showHints"><option value="true" ${S.showHints ? 'selected' : ''}>On</option><option value="false" ${!S.showHints ? 'selected' : ''}>Off</option></select>`;
     s.addEventListener('input', (e) => {
       const k = e.target.dataset.k;
       if (!k) return;
       let v = e.target.value;
-      if (k === 'invertY' || k === 'showHints') v = v === 'true';
+      if (k === 'invertY' || k === 'showHints' || k === 'keysPanel') v = v === 'true';
       else if (k !== 'quality') v = parseFloat(v);
       S[k] = v;
       g.applySettings();
@@ -516,13 +539,12 @@ export class Menus {
     const touch = this.game.input.isTouch;
     const p = this._back('Controls');
     const rows = touch
-      ? [['Left stick', 'Move'], ['Drag right side', 'Look'], ['FIRE', 'Shoot (hold to draw bow)'], ['AIM', 'Toggle aim'], ['E', 'Interact / hold to harvest'], ['R', 'Reload'], ['⇄', 'Switch weapon'], ['EYE', 'Hunter Sense'], ['SLOW', 'Focus slow-motion'], ['RUN / ⇩', 'Sprint / crouch'], ['II', 'Pause menu']]
-      : [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Shoot (hold to draw bow)'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['C', 'Crouch (sneak!)'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Interact · hold to harvest'], ['1 – 7 / wheel', 'Switch weapon'], ['V', 'Hunter Sense'], ['Q', 'Focus (slow-motion)'], ['M', 'Map'], ['P / Tab', 'Pause menu']];
+      ? [['Left stick', 'Move'], ['Drag the screen', 'Look'], ['FIRE', 'Shoot (hold to draw bow)'], ['AIM', 'Toggle aim'], ['USE', 'Talk / climb · hold to harvest'], ['RELOAD', 'Reload'], ['SWAP', 'Switch weapon'], ['SENSE', 'Hunter Sense'], ['FOCUS', 'Focus slow-motion'], ['RUN · CROUCH', 'Sprint / crouch'], ['PAUSE', 'Pause menu']]
+      : [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Shoot (hold to draw bow)'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['C', 'Crouch (sneak!)'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Interact · hold to harvest'], ['1 – 7 / wheel', 'Switch weapon'], ['V', 'Hunter Sense'], ['Q', 'Focus (slow-motion)'], ['M', 'Map'], ['H', 'Show / hide the controls panel'], ['P / Tab', 'Pause menu']];
     const c = el('div', 'controls');
-    c.innerHTML = rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
+    c.innerHTML = rows.map(([k, v]) => `<div class="cr"><kbd>${k}</kbd><span>${v}</span></div>`).join('');
     p.appendChild(c);
-    p.appendChild(el('h2', '', 'Hunting tips'));
-    p.appendChild(el('div', 'sub', '🐾 Crouch and move slowly — animals notice running hunters.<br>⭐ Clean one-shot kills and headshots give Perfect pelts.<br>🎯 Match the gun to the game: shotgun for birds, rifle for deer, big guns for bears.<br>🪜 Hunting stands hide your scent. 🔥 Rest at the campfire to pass the night.'));
+    p.appendChild(el('div', 'tips', '<b>Hunting tips</b><span>🐾 Crouch and move slowly — animals notice running hunters.</span><span>⭐ Clean one-shot kills and headshots give Perfect pelts.</span><span>🎯 Shotgun for birds, rifle for deer, big guns for bears.</span><span>🪜 Stands hide your scent · 🔥 rest at the campfire to pass the night.</span>'));
     return p;
   }
 }
