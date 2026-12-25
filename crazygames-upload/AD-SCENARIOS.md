@@ -40,13 +40,13 @@ All ads go through the CrazyGames SDK v3. The game never uses another ad network
 CrazyGames paces midgames itself (roughly one per 3 minutes). The game has **no timer of its own**: it only *asks* at natural breaks, and CrazyGames decides whether an ad plays.
 
 Midgames are **never** requested:
-- during the first-hunt tutorial (the first 2 harvests, unless the player has already played 5 minutes);
+- during a brand-new player's first-hunt tutorial: until they have harvested 2 animals or played 5 minutes (so their very first harvest never gets one);
 - on navigation buttons (pause, menus, settings, opening or closing the shop, map, main menu);
 - right after a rewarded video at the same break.
 
 | # | Scenario | Trigger | Player flow |
 |---|---|---|---|
-| M0 | **Prey harvested** | Player finishes harvesting any animal (pelt sold value shown) | Harvest done → *midgame* → "Click to continue" → hunt |
+| M0 | **Prey harvested** | Player finishes harvesting any animal that is not a legendary (cash and XP are paid out at that moment) | Harvest done → *midgame* → "Click to continue" → hunt |
 | M1 | **Start a hunting session** | Returning player presses **▶ Play** on the Main Menu | Main Menu → Play → *midgame* → "Click to continue" → hunt |
 | M2 | **Restart after a knock-out** | Player is knocked out by a bear, boar, wolf or moose and presses **Back to camp** (pays the 10% doctor's bill) | Death screen → Back to camp → *midgame* → respawn at camp |
 | M3 | **Wake up after resting** | Player rests at the campfire (skips to morning or evening, heals, saves) | Rest fade-out → "Rise & Shine!" → *midgame* → hunt |
@@ -125,8 +125,8 @@ How banners stay compliant:
 | 0:00 | Game loads → Main Menu | B1 + B2 banners; R17 daily gift ×2 |
 | 0:20 | Opens Boosts, watches **Lucky Charm** | R1 rewarded |
 | 0:40 | Presses **Play** | M1 midgame |
-| 0:45–6:00 | Hunting (no banners); harvests a deer and two rabbits | M0 midgame after each harvest (CrazyGames paces them, ~1 per 3 min) |
-| 6:00 | Pause → Dewey's shop, sells pelts, tries the shotgun for free | B1 + B2; R13 rewarded |
+| 0:45–6:00 | Hunting (no banners); harvests a deer, then two rabbits | M0 after each harvest, if CrazyGames' pacing allows (~1 per 3 min) |
+| 6:00 | Pause → Dewey's shop, buys an upgrade, tries the shotgun for free | B1 + B2; R13 rewarded |
 | 6:30 | Bounty Board: doubles a bounty | B1 + B2; R15 rewarded |
 | 7:00–12:00 | Hunting, harvesting | M0 midgames (paced by CrazyGames) |
 | 12:00 | Knocked out by a bear → Back to camp | M2 midgame |
